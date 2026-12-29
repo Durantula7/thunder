@@ -1,0 +1,55 @@
+# ==========================================
+# 数据与密钥防泄漏红线（严禁移除）
+# ==========================================
+data/raw/*
+data/processed/*
+data/warehouse/*
+data/predictions/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/warehouse/.gitkeep
+!data/predictions/.gitkeep
+
+*.csv
+*.csv.gz
+*.parquet
+*.npz
+*.npy
+*.duckdb
+*.duckdb.wal
+*.h5
+*.pt
+*.pth
+*.ckpt
+*.pkl
+*.joblib
+
+.env
+.env.*
+!.env.example
+
+# ==========================================
+# 运行环境与缓存
+# ==========================================
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+build/
+dist/
+
+# 前端依赖与临时构建缓存（若组员选用 Node 生态）
+node_modules/
+.vite/
+
+# 编辑器与系统文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

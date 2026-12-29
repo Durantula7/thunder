@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "thunder-base"
+version = "0.1.0"
+description = "某地区 10 kV 配电网雷电风险预测与雷电智能体综合项目 — 公共底座与对接路由框架"
+readme = "README.md"
+requires-python = ">=3.10"
+
+# 底座仅保留极简公共依赖，刻意不锁定任何 ML/DL、大数据、前端或 Agent 框架
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.30.0",
+    "pydantic>=2.7.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "httpx>=0.27.0",
+]
+# 以下分组供各模块负责人按自主选型自由补充（或改用独立的 requirements-*.txt）
+m1 = []
+m2 = []
+m3 = []
+m5 = []
+m6 = []
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
