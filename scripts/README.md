@@ -5,6 +5,7 @@
 
 | 脚本路径 | 对应模块 | 负责人 | 状态 | 职责说明 |
 |---|---|---|---|---|
+| `scripts/00_compute_smoke.py` | M3 训练门禁 | **B** | 已实现 | 训练前测前向/反向耗时与内存/显存，写 `results/compute_smoke.json` |
 | `scripts/01_data_check.py` | M1 | **B** | 已实现 | 8 个 CSV 哈希/字段/规模校验、格点场重建、数据审计、4 张 EDA 图、5/15/30 min 对比 |
 | `scripts/etl_parquet_duckdb.py` | M2 | **B** | 已实现 | 30 个日期分区 + 7 表 Parquet、DuckDB 视图、逐帧逐格对账、质量门/血缘；汇总 A/C 交接 |
 | `scripts/02_train_model.py` | M3 | **B** | 已实现 | 三产品 official 基线（Swin-V2 风格 + 局部 MoE）训练、val 校准/阈值、冻结 test、全量推理与发布 |
@@ -16,6 +17,7 @@
 
 ```powershell
 # B 一键复现
+python scripts/00_compute_smoke.py
 python scripts/01_data_check.py
 python scripts/etl_parquet_duckdb.py
 python scripts/02_train_model.py

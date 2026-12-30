@@ -1,6 +1,6 @@
 # 大数据 ETL、对账与性能报告（B / M2 汇总）
 
-- 生成时间：2026-12-30T14:11:01+08:00
+- 生成时间：2026-12-30T14:17:25+08:00
 - 数据版本：`202606-v1`（工作仓版本 `202606-v0-data`）
 - 数据范围：落雷明细 378,741 条（入格 372,914 条，域外 5,827 条保留）；30 个日期分区 + 7 张维表 Parquet。
 
@@ -30,7 +30,22 @@
 | `measures_library` | 18 |
 | `regulations_index` | 8 |
 
-DuckDB 视图库位于 `data/warehouse/thunder.duckdb`（schema `b_warehouse`）：`events`（hive 分区，含 date）、`events_query`（按时间/格点/电流）、以及 7 张表对应视图。工作库不属于 git 交付物。
+DuckDB 视图库位于 `data/warehouse/thunder.duckdb`（schema `b_warehouse`）：`events`（hive 分区，含 date）、`events_query` / `events_current`（按时间/格点/电流）、`events_by_line`（线路走廊唯一格去重）、`events_by_cell`、`events_by_frame`，以及 7 张表对应视图。SQL 查询模板见 `pipeline/sql/duckdb_queries.sql`；工作库不属于 git 交付物。
+
+### DuckDB 查询入口与 PDF 第 12 页示例核验
+
+| 查询/核验 | 期望 | 实际 | 结果 |
+|---|---|---|---|
+| `all_11:45_12:45` | [3101, 815, 1615, 1486, 91.1] | [3101, 815, 1615, 1486, 91.1] | PASS |
+| `FDR-05_11:45_12:45` | [13, 6, 1, 12, 10.6] | [13, 6, 1, 12, 10.6] | PASS |
+| `all_12:45_13:00` | [2319, 571, 1045, 1274, 148.2] | [2319, 571, 1045, 1274, 148.2] | PASS |
+| `all_jun15` | [12076, 1407, 5875, 6201, 164.9] | [12076, 1407, 5875, 6201, 164.9] | PASS |
+| `view_cell` | 1855 | 1855 | PASS |
+| `view_current_ge_50ka` | 非空/关系成立 | 5160 | PASS |
+| `view_frame_1395` | [2319, 571, 148.2] | [2319, 571, 148.2] | PASS |
+| `events_by_line_unique_events_equals_corridor_join` | 7666 | 7666 | PASS |
+
+- 查询入口核验结论：**全部通过**；机器可读结果见 `results/duckdb_query_checks.json`。
 
 ## 2. CSV / Parquet / DuckDB 对账
 

@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -26,6 +27,7 @@ def main() -> int:
     parser.add_argument("--batch-size", type=int, default=2)
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--seeds", type=int, nargs="+", default=[42])
+    parser.add_argument("--device", default=os.environ.get("TRAIN_DEVICE", "auto"), help="auto / cpu / cuda；也可用环境变量 TRAIN_DEVICE")
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--force", action="store_true", help="忽略已存在的 run 结果并重训")
     parser.add_argument("--publish", action="store_true", help="训练完成后发布 artifacts/<version>/")
@@ -36,7 +38,7 @@ def main() -> int:
     from pipeline import m2, m3
     from pipeline.utils import read_json
 
-    specs = m3.official_specs(max_steps=args.steps, batch_size=args.batch_size, lr=args.lr, seeds=args.seeds)
+    specs = m3.official_specs(max_steps=args.steps, batch_size=args.batch_size, lr=args.lr, seeds=args.seeds, device=args.device)
     m3.run_suite(specs, force=args.force, skip_existing=True, thread_count=args.threads)
     official = m3.load_official()
     if set(official) == set(C.PRODUCT_ORDER):

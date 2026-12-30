@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-30T13:47:21+08:00",
+  "generated_at": "2026-12-30T14:17:49+08:00",
   "scope": "本地校验：原始数据包无官方哈希/脚本/NPZ/split，由 B 自建基线；所有结论仅覆盖本机数据副本。",
   "raw_dir": "C:\\school\\lightening\\能源信息系统设计综合实践\\02_原始数据",
   "environment": {
@@ -50,6 +50,46 @@
       "name": "rows:regulations_index.csv",
       "ok": true,
       "detail": "8 (期望 8)"
+    },
+    {
+      "name": "schema:lightning_points_202606.csv",
+      "ok": true,
+      "detail": "11 列：time,lon,lat,x_m,y_m,current_ka,stroke_type,row,col,cell_id,in_grid"
+    },
+    {
+      "name": "schema:weather_1h_2km.csv",
+      "ok": true,
+      "detail": "9 列：time,row,col,cell_id,precip,temp,rh,press,ws"
+    },
+    {
+      "name": "schema:grid_2km.csv",
+      "ok": true,
+      "detail": "11 列：cell_id,row,col,x_min,x_max,y_min,y_max,cx_m,cy_m,lon,lat"
+    },
+    {
+      "name": "schema:faults.csv",
+      "ok": true,
+      "detail": "12 列：fault_id,line_id,fault_time,voltage_kv,fault_type,cause_l1,cause_l2,fault_segment,measure_category,outage_duration_min,affected_users,source"
+    },
+    {
+      "name": "schema:lines.csv",
+      "ok": true,
+      "detail": "13 列：line_id,line_name,voltage_kv,unit,district,tower_count,network_length_km,historical_fault_count,status,center_x_m,center_y_m,center_lon,center_lat"
+    },
+    {
+      "name": "schema:towers.csv",
+      "ok": true,
+      "detail": "16 列：tower_id,tower_name,line_id,line_name,sequence,path_m,lon,lat,x_m,y_m,voltage_kv,status,grid_row,grid_col,cell_id,in_grid"
+    },
+    {
+      "name": "schema:measures_library.csv",
+      "ok": true,
+      "detail": "7 列：measure_id,category,measure_text,applicable_voltage,source_type,citation,priority"
+    },
+    {
+      "name": "schema:regulations_index.csv",
+      "ok": true,
+      "detail": "7 列：reg_id,title,code,issuer,year,relevant_content,citation"
     },
     {
       "name": "grid:shape",
@@ -160,6 +200,16 @@
       "name": "lightning:current_finite",
       "ok": true,
       "detail": "无 NaN/Inf"
+    },
+    {
+      "name": "lightning:in_grid_flag",
+      "ok": true,
+      "detail": "in_grid 仅取 0/1 且无空值"
+    },
+    {
+      "name": "lightning:time_parseable",
+      "ok": true,
+      "detail": "全部 time 可解析为时间戳（毫秒精度）"
     },
     {
       "name": "lightning:time_range",

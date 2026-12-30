@@ -1,4 +1,6 @@
-# 跨模块数据与路由契约手册
+# 跨模块数据与路由契约手册（初始 0.1 底座遗留，C 按 PDF 1.1.0 替换）
+
+> **更新说明**：本文件描述的是初始 0.1 Mock 底座契约（旧分工 A=M1+M4、B=M2+M5、C=M3+M6，旧 `/api/frames/{idx}`、`/api/realtime/stream`、`/api/agent/chat` 与 `data/predictions/*.npz`）。现行分工与交接契约以《雷电风险预测与智能研判_三人开发指南》PDF 为准：B 发布路径为 `artifacts/<version>/{events,tables,predictions,labels,models,manifest.json}`（见 `pipeline/README.md`、`results/B_HANDOFF.md`）；C 按 PDF 接口 1.1.0 提供 `server/main.py` 与 30 个操作；A 提供 `/api/replay`、`/api/replay/status` 路由并挂载一次。以下旧内容仅作回归参考，不再作为最终验收依据。
 
 本文档定义 A（M1+M4）、B（M2+M5）、C（M3+M6）之间交接的**最小文件契约、HTTP REST / SSE 接口契约与 M6 工具契约**。  
 只要满足本契约，各模块内部可自由选择任何编程语言特性、算法模型、存储实现或前端框架。

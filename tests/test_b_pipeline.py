@@ -91,22 +91,43 @@ def test_swin_shift_roundtrip_and_mask() -> None:
     assert (mask == 0).any() and (mask == -100.0).any(), "移位窗口必须存在跨区域屏蔽项"
 
 
-def test_moe_top2_aux_backprop() -> None:
+def test_moe_top2_weight_normalization_aux_and_backprop() -> None:
+    import torch.nn as nn
+
+    class ConstExpert(nn.Module):
+        def __init__(self, value: float) -> None:
+            super().__init__()
+            self.value = value
+            self.dummy = nn.Parameter(torch.zeros(1))
+
+        def forward(self, x: torch.Tensor) -> torch.Tensor:
+            return torch.full_like(x, self.value) + 0.0 * self.dummy
+
     torch.manual_seed(0)
     moe = MoEFFN(dim=8, hidden=16, num_experts=4, top_k=2)
-    x = torch.randn(5, 4, 8)
+    # 固定 gate 概率为 [0.4, 0.3, 0.2, 0.1]，top-2 归一化应为 [4/7, 3/7]
+    with torch.no_grad():
+        moe.gate.weight.zero_()
+        moe.gate.bias.copy_(torch.log(torch.tensor([4.0, 3.0, 2.0, 1.0])))
+    for i, val in enumerate((1.0, 2.0, 100.0, 200.0)):
+        moe.experts[i] = ConstExpert(val)
+    x = torch.randn(3, 8)
     y, aux = moe(x)
-    assert y.shape == x.shape
+    expected = 1.0 * (4.0 / 7.0) + 2.0 * (3.0 / 7.0)
+    assert torch.allclose(y, torch.full_like(y, expected), atol=1e-5), "top-2 门控权重必须重新归一化"
     assert torch.isfinite(aux)
     # 被选中的 top-2 专家负载比例之和为 1
     assert torch.allclose(moe.last_expert_load.sum(), torch.tensor(1.0), atol=1e-5)
     # 门控概率行和为 1
-    probs = torch.softmax(moe.gate(x.reshape(-1, 8)), dim=-1)
+    probs = torch.softmax(moe.gate(x), dim=-1)
     assert torch.allclose(probs.sum(dim=-1), torch.ones(probs.shape[0]), atol=1e-5)
-    # 辅助损失可向门控反传；专家参数由主任务损失获得梯度
+    # 辅助损失本身可向门控反传（专家参数由主任务损失获得梯度）
+    aux.backward(retain_graph=True)
+    assert moe.gate.weight.grad is not None and torch.isfinite(moe.gate.weight.grad).all()
+    moe.zero_grad(set_to_none=True)
     (y.mean() + 0.01 * aux).backward()
     assert moe.gate.weight.grad is not None
-    assert any(p.grad is not None for p in moe.experts.parameters())
+    assert any(p.grad is not None for p in moe.experts[0].parameters())
 
 
 def test_compact_model_forward_batch2_and_no_moe() -> None:
@@ -130,6 +151,22 @@ def test_compact_model_forward_batch2_and_no_moe() -> None:
     logits2, aux2 = model_nomoe(x)
     assert logits2.shape == (2, 8, C.ROWS, C.COLS)
     assert float(aux2) == 0.0
+
+
+def test_focal_loss_gamma0_alpha1_equals_bce_and_device_resolution() -> None:
+    import torch.nn.functional as F
+
+    from pipeline.m3 import focal_bce_with_logits, resolve_device
+
+    torch.manual_seed(0)
+    logits = torch.randn(4, 3, 5, 5)
+    target = (torch.rand(4, 3, 5, 5) > 0.8).float()
+    # gamma=0, alpha=0.5 时 alpha_t 恒为 0.5，Focal 退化为 0.5×BCE
+    focal = focal_bce_with_logits(logits, target, gamma=0.0, alpha=0.5)
+    bce = F.binary_cross_entropy_with_logits(logits, target)
+    assert torch.allclose(focal, 0.5 * bce, atol=1e-6)
+    assert resolve_device("cpu") == "cpu"
+    assert resolve_device("auto") in {"cpu", "cuda"}
 
 
 def test_features_do_not_use_future_frames() -> None:

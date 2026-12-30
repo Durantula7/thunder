@@ -1,8 +1,8 @@
 # 数据校验记录（B / M1）
 
-- 生成时间：2026-12-30T13:47:21+08:00
+- 生成时间：2026-12-30T14:17:49+08:00
 - 原始数据目录：`C:\school\lightening\能源信息系统设计综合实践\02_原始数据`
-- 校验结论：**通过**（33/33 项通过）
+- 校验结论：**通过**（43/43 项通过）
 
 > 说明：原始数据包仅提供 8 个 CSV，未附官方 `SHA256SUMS.txt`、`manifest.json`、脚本或 NPZ。下列哈希为 B 自建本地基线，不冒充官方哈希。
 
@@ -31,6 +31,14 @@
 | `rows:towers.csv` | PASS | 2272 (期望 2272) |
 | `rows:measures_library.csv` | PASS | 18 (期望 18) |
 | `rows:regulations_index.csv` | PASS | 8 (期望 8) |
+| `schema:lightning_points_202606.csv` | PASS | 11 列：time,lon,lat,x_m,y_m,current_ka,stroke_type,row,col,cell_id,in_grid |
+| `schema:weather_1h_2km.csv` | PASS | 9 列：time,row,col,cell_id,precip,temp,rh,press,ws |
+| `schema:grid_2km.csv` | PASS | 11 列：cell_id,row,col,x_min,x_max,y_min,y_max,cx_m,cy_m,lon,lat |
+| `schema:faults.csv` | PASS | 12 列：fault_id,line_id,fault_time,voltage_kv,fault_type,cause_l1,cause_l2,fault_segment,measure_category,outage_duration_min,affected_users,source |
+| `schema:lines.csv` | PASS | 13 列：line_id,line_name,voltage_kv,unit,district,tower_count,network_length_km,historical_fault_count,status,center_x_m,center_y_m,center_lon,center_lat |
+| `schema:towers.csv` | PASS | 16 列：tower_id,tower_name,line_id,line_name,sequence,path_m,lon,lat,x_m,y_m,voltage_kv,status,grid_row,grid_col,cell_id,in_grid |
+| `schema:measures_library.csv` | PASS | 7 列：measure_id,category,measure_text,applicable_voltage,source_type,citation,priority |
+| `schema:regulations_index.csv` | PASS | 7 列：reg_id,title,code,issuer,year,relevant_content,citation |
 | `grid:shape` | PASS | 4615 行 |
 | `grid:cell_id` | PASS | cell_id = row*71+col，row 0..64，col 0..70 |
 | `lines:count` | PASS | 10 条 |
@@ -48,6 +56,8 @@
 | `lightning:in_grid_rate` | PASS | 0.984615 |
 | `lightning:cell_id_formula` | PASS | 全部行 cell_id 公式一致 |
 | `lightning:current_finite` | PASS | 无 NaN/Inf |
+| `lightning:in_grid_flag` | PASS | in_grid 仅取 0/1 且无空值 |
+| `lightning:time_parseable` | PASS | 全部 time 可解析为时间戳（毫秒精度） |
 | `lightning:time_range` | PASS | 2026-06-01 00:01:38.491000 ~ 2026-06-30 23:59:47.706000 |
 | `lightning:jun15_in_grid` | PASS | 12076 |
 | `weather:rows` | PASS | 1416960 |

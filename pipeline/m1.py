@@ -88,6 +88,21 @@ def validate_raw_data(force_hash: bool = False) -> dict[str, Any]:
     for name, rows in expected_rows.items():
         add(f"rows:{name}", files[name]["rows"] == rows, f"{files[name]['rows']} (期望 {rows})")
 
+    # 字段 schema 核验：8 个 CSV 列名与原始数据字典一致
+    expected_columns: dict[str, list[str]] = {
+        "lightning_points_202606.csv": ["time", "lon", "lat", "x_m", "y_m", "current_ka", "stroke_type", "row", "col", "cell_id", "in_grid"],
+        "weather_1h_2km.csv": ["time", "row", "col", "cell_id", "precip", "temp", "rh", "press", "ws"],
+        "grid_2km.csv": ["cell_id", "row", "col", "x_min", "x_max", "y_min", "y_max", "cx_m", "cy_m", "lon", "lat"],
+        "faults.csv": ["fault_id", "line_id", "fault_time", "voltage_kv", "fault_type", "cause_l1", "cause_l2", "fault_segment", "measure_category", "outage_duration_min", "affected_users", "source"],
+        "lines.csv": ["line_id", "line_name", "voltage_kv", "unit", "district", "tower_count", "network_length_km", "historical_fault_count", "status", "center_x_m", "center_y_m", "center_lon", "center_lat"],
+        "towers.csv": ["tower_id", "tower_name", "line_id", "line_name", "sequence", "path_m", "lon", "lat", "x_m", "y_m", "voltage_kv", "status", "grid_row", "grid_col", "cell_id", "in_grid"],
+        "measures_library.csv": ["measure_id", "category", "measure_text", "applicable_voltage", "source_type", "citation", "priority"],
+        "regulations_index.csv": ["reg_id", "title", "code", "issuer", "year", "relevant_content", "citation"],
+    }
+    for name, cols in expected_columns.items():
+        actual = list(pd.read_csv(C.RAW_DIR / name, nrows=0).columns)
+        add(f"schema:{name}", actual == cols, f"{len(actual)} 列：" + ",".join(actual))
+
     grid = pd.read_csv(C.RAW_DIR / "grid_2km.csv")
     add("grid:shape", grid.shape[0] == C.CELLS, f"{grid.shape[0]} 行")
     add(
@@ -142,6 +157,12 @@ def validate_raw_data(force_hash: bool = False) -> dict[str, Any]:
         "全部行 cell_id 公式一致",
     )
     add("lightning:current_finite", bool(np.isfinite(lp["current_ka"]).all()), "无 NaN/Inf")
+    add("lightning:in_grid_flag", set(lp["in_grid"].dropna().unique().tolist()).issubset({0, 1}), "in_grid 仅取 0/1 且无空值")
+    add(
+        "lightning:time_parseable",
+        bool(pd.to_datetime(lp["time"], errors="coerce").notna().all()),
+        "全部 time 可解析为时间戳（毫秒精度）",
+    )
     add(
         "lightning:time_range",
         lp["time"].min() >= pd.Timestamp("2026-06-01") and lp["time"].max() < pd.Timestamp("2026-07-01"),

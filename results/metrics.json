@@ -1,8 +1,41 @@
 {
   "schema": "b-metrics-v1",
-  "generated_at": "2026-12-30T14:10:57+08:00",
+  "generated_at": "2026-12-30T14:17:23+08:00",
   "version": "202606-v1",
+  "data_version": "雷电风险预测学生实验数据包 v2（课程清洁版，2 km，15 min，虚拟时间 2026-06）",
   "domain": "all_4615",
+  "split_counts": {
+    "train": 1911,
+    "val": 334,
+    "test": 349,
+    "purged": 190,
+    "used": 2594
+  },
+  "split_ranges": {
+    "train": [
+      0,
+      1910
+    ],
+    "val": [
+      2006,
+      2339
+    ],
+    "test": [
+      2435,
+      2783
+    ],
+    "purged": [
+      [
+        1911,
+        2005
+      ],
+      [
+        2340,
+        2434
+      ]
+    ]
+  },
+  "split_file": "C:\\school\\lightening\\thunder\\results\\split.json",
   "official_models": {
     "h1x24": {
       "run_id": "h1x24__baseline__seed42",

@@ -23,19 +23,20 @@ python -m pip install duckdb polars pyarrow
 2. `thunder/data/raw/`；
 3. `thunder/../能源信息系统设计综合实践/02_原始数据/`（本机实际位置）。
 
-可用环境变量：`THUNDER_DATA_DIR`（工作缓存，默认 `data/`）、`THUNDER_ARTIFACTS_DIR`（默认 `artifacts/`）、`B_RELEASE_VERSION`（默认 `202606-v1`）。
+可用环境变量：`THUNDER_DATA_DIR`（工作缓存，默认 `data/`）、`THUNDER_ARTIFACTS_DIR`（默认 `artifacts/`）、`B_RELEASE_VERSION`（默认 `202606-v1`）、`TRAIN_DEVICE`（`auto/cpu/cuda`；`auto` 在 CUDA 可用时选 `cuda`，否则 `cpu`）。PDF 起始训练配置为 `TRAIN_DEVICE=auto / BATCH_SIZE=1 / NUM_WORKERS=0 / PRECISION=fp32`；本机 CPU-only 经 `00_compute_smoke.py` 实测后正式实验按机器调整为 `batch=2`，其余不变，记录见 `results/compute_smoke.json` 与 `results/model_card.md`。
 
 ## 2. 一键命令
 
 ```powershell
-python scripts/01_data_check.py                 # M1 校验 + EDA + 审计报告
-python scripts/etl_parquet_duckdb.py             # M2 Parquet/DuckDB + 逐格对账 + 报告
-python scripts/02_train_model.py                 # 三产品 official 基线（seed=42，1 epoch=956 步）
+python scripts/00_compute_smoke.py               # 训练前算力门禁：前向/反向/耗时/内存 -> results/compute_smoke.json
+python scripts/01_data_check.py                  # M1 校验 + EDA + 审计报告
+python scripts/etl_parquet_duckdb.py --publish-version 202606-v1   # M2 Parquet/DuckDB + 逐格对账 + PDF 示例查询核验 + 报告
+python scripts/02_train_model.py                 # 三产品 official 基线（seed=42，1 epoch=956 步，batch=2）
 python scripts/03_train_experiment.py            # near no_moe/focal 消融 + 双种子复验
 python scripts/b_publish_and_report.py --version 202606-v1   # 写报告 + 发布 artifacts + 刷新 M2 汇总
 ```
 
-`scripts/02_train_model.py` 可加 `--publish` 在训练完 official 后立即发布；`--force` 重训；`--steps` 改训练预算；`--threads` 控制 CPU 线程数。全部 run 默认 `TRAIN_DEVICE=cpu`、`BATCH_SIZE=2`、`NUM_WORKERS=0`、`PRECISION=fp32`。
+`scripts/02_train_model.py` 可加 `--publish` 在训练完 official 后立即发布；`--force` 重训；`--steps` 改训练预算；`--batch-size`、`--device` 改训练配置；`--threads` 控制 CPU 线程数。`run_compute_smoke()` 与脚本已把前向/反向耗时、显存（CPU 下为进程 RSS）、`torch` 版本与 CUDA 可用性写入 `results/compute_smoke.json`。
 
 ## 3. 数据口径
 
@@ -87,6 +88,7 @@ python scripts/b_publish_and_report.py --version 202606-v1   # 写报告 + 发�
 ## 7. 产物
 
 ### 工作缓存（已 gitignore）
+- `data/warehouse/thunder.duckdb`（schema `b_warehouse`）：`events`、`events_query`、`events_current`、`events_by_line`（走廊唯一格）、`events_by_cell`、`events_by_frame` 及 7 张表视图；查询模板见 `pipeline/sql/duckdb_queries.sql`，PDF 第 12 页示例核验见 `results/duckdb_query_checks.json`；
 - `data/processed/lightning_grid_15min.npz`：counts `(2880,65,71)` int32，总和 372,914；max_abs_ka `(2880,65,71)` float32；frame_times；
 - `data/processed/labels/<product>.npy`：`(2784,K,65,71)` uint8；
 - `data/processed/weather_fields.npz` + `weather_stats.json`：720×5×65×71 标准化气象、缺测掩膜、覆盖掩膜、训练段统计量；
@@ -106,7 +108,7 @@ artifacts/<version>/
 `manifest.json` 每个产品每日一项：`product,date,frame_ids,model_version,calibration,thresholds`。`publish_artifacts` 先写 `.staging/<version>/`，完整性校验通过后原子改名；已存在同名版本时拒绝覆盖。
 
 ### 报告与图件（纳入 git）
-- `results/`：`split.json`、`m1_hash_manifest.json`、`SHA256SUMS.local.txt`、`data_check.json/.md`、`data_audit.md`、`label_stats.json`、`granularity_comparison.json`、`etl_reconciliation.json`、`bigdata_perf.md`、`data_quality.json`、`lineage.md`、`official_runs.json`、`runs/*.json`、`metrics.json`、`experiments.json`、`ablation.md`、`eval_report.md`、`model_card.md`、`publish_info.json`、`artifact_validation_<version>.json`；
+- `results/`：`split.json`、`m1_hash_manifest.json`、`SHA256SUMS.local.txt`、`data_check.json/.md`、`data_audit.md`、`label_stats.json`、`granularity_comparison.json`、`duckdb_query_checks.json`、`etl_reconciliation.json`、`compute_smoke.json`、`bigdata_perf.md`、`data_quality.json`、`lineage.md`、`official_runs.json`、`runs/*.json`、`metrics.json`、`experiments.json`、`ablation.md`、`eval_report.md`、`model_card.md`、`publish_info.json`、`artifact_validation_<version>.json`、`B_HANDOFF.md`；
 - `figures/`：`eda/*.png`（4 张）、`calibration/<product>_reliability.png`、`ablation/near_ablation_summary.png`。
 
 ## 8. 当前 CPU 限制与如实披露

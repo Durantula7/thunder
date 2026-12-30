@@ -7,7 +7,7 @@
 - 版本：`202606-v1`（`B_RELEASE_VERSION` 默认值）
 - 发布目录：`artifacts/202606-v1/`（**已被 `.gitignore` 忽略，仅本地/局域网交接，不随 git 推送**）
 - manifest：`artifacts/202606-v1/manifest.json`（`schema="v1"`, `shape=[65,71]`, 87 个产品×日期条目）
-- 校验结果：`results/artifact_validation_202606-v1.json`（`ok=true`，174 个 `.npy`，首末日深度值域检查通过）
+- 校验结果：`results/artifact_validation_202606-v1.json`（`ok=true`，174 个 `.npy`，首末日深度值域检查通过；30 个 events 分区共 378,741 行；7 张 tables；**三个产品均覆盖演示日 2026-06-15 的 96 帧 1344..1439**）
 - 发布信息：`results/publish_info.json`
 
 ### 目录与规模
@@ -29,10 +29,11 @@
 |---|---|---|
 | `artifacts/202606-v1/manifest.json` 及四类目录 | 版本化加载、整版切换 | C 校验维度/日期/重复帧/非有限值/缺文件后原子换版 |
 | `results/data_quality.json` | `GET /api/audit/quality` | 字段：`dataset_id, gates[], total_strokes, in_grid, missing_weather_fraction, source_files[{path,sha256,size_bytes}], limitations[]`；G1–G5 全部 pass |
-| `results/metrics.json` | `GET /api/models/metrics` | 正式模型 train/val/test 逐头指标；字段对齐 PDF 第 10 页：`product, head, model_version, split, threshold, domain, samples, tp, fp, fn, tn, csi, pod, far, hss, precision, pr_auc, brier, ece, calibration` |
+| `results/metrics.json` | `GET /api/models/metrics` | 正式模型 train/val/test 逐头指标；字段对齐 PDF 第 10 页：`product, head, model_version, split, threshold, domain, samples, tp, fp, fn, tn, csi, pod, far, hss, precision, pr_auc, brier, ece, calibration`；顶层含 `data_version / split_counts / split_ranges / domain` |
 | `results/experiments.json` | `GET /api/models/experiments` | 10 个 run：`run_id, product, seed, variant, changed_variable, split_id, params, train_seconds, inference_ms, metrics[]` |
 | `results/model_card.md` | 模型卡展示/审计 | 数据版本、特征、切分、结构、超参、阈值、指标、限制 |
 | `results/split.json` | 切分口径 | `train 0..1910 / val 2006..2339 / test 2435..2783 / purged 190` |
+| `results/duckdb_query_checks.json` | M2/M1 查询核验 | 按时间/格点/线路/电流视图；含 PDF 第 12 页四组实况示例（全域 3,101 / FDR-05 13 / 当前 15min 2,319 / 全天 12,076）全部 PASS |
 
 口径提醒：
 - 实况统计只计 `in_grid=1`（372,914/378,741）；`event_id` 唯一；`max_abs_ka` 逐帧逐格与格点场一致。
@@ -68,15 +69,15 @@
 ## 4. B 已交付文件清单
 
 ### 代码与测试
-- `pipeline/`：`config.py`、`data_prep.py`、`metrics.py`、`model.py`、`m1.py`、`m2.py`、`m3.py`、`utils.py`、`README.md`、`requirements-b.txt`
-- `scripts/`：`01_data_check.py`、`etl_parquet_duckdb.py`、`02_train_model.py`、`03_train_experiment.py`、`b_publish_and_report.py`
-- `tests/test_b_pipeline.py`（10 个 B 侧测试；连同仓库原有测试共 19 个通过）
-- `notebooks/01_eda.ipynb`、`notebooks/02_predict_eval.ipynb`
+- `pipeline/`：`config.py`、`data_prep.py`、`metrics.py`、`model.py`、`m1.py`、`m2.py`、`m3.py`、`utils.py`、`README.md`、`requirements-b.txt`、`sql/duckdb_queries.sql`
+- `scripts/`：`00_compute_smoke.py`、`01_data_check.py`、`etl_parquet_duckdb.py`、`02_train_model.py`、`03_train_experiment.py`、`b_publish_and_report.py`
+- `tests/test_b_pipeline.py`（11 个 B 侧测试；连同仓库原有测试共 20 个通过）
+- `notebooks/01_eda.ipynb`、`notebooks/02_predict_eval.ipynb`（均已实际执行验证）
 
 ### 报告与图件
-- M1：`results/m1_hash_manifest.json`、`SHA256SUMS.local.txt`、`data_check.json/.md`、`data_audit.md`、`label_stats.json`、`granularity_comparison.json`、`split.json`；`figures/eda/` 4 张图
-- M2：`results/etl_reconciliation.json`、`bigdata_perf.md`、`data_quality.json`、`lineage.md`
-- M3：`results/official_runs.json`、`runs/*.json`（10 个 run）、`metrics.json`、`experiments.json`、`ablation.md`、`eval_report.md`、`model_card.md`；`figures/calibration/` 3 张可靠性图、`figures/ablation/near_ablation_summary.png`
+- M1：`results/m1_hash_manifest.json`、`SHA256SUMS.local.txt`、`data_check.json/.md`（43 项检查全部 PASS，含 8 个 CSV 字段 schema 核验）、`data_audit.md`、`label_stats.json`、`granularity_comparison.json`、`split.json`；`figures/eda/` 4 张图
+- M2：`results/duckdb_query_checks.json`、`etl_reconciliation.json`、`bigdata_perf.md`、`data_quality.json`、`lineage.md`
+- M3：`results/compute_smoke.json`（训练前向/反向/耗时/内存）、`official_runs.json`、`runs/*.json`（10 个 run）、`metrics.json`、`experiments.json`、`ablation.md`（含双种子均值±标准差与 [min,max] 波动范围）、`eval_report.md`（含真实混淆矩阵手算 POD/FAR/CSI/HSS 核对 PASS）、`model_card.md`（含优化器/训练配置/三段指标/限制）；`figures/calibration/` 3 张可靠性图、`figures/ablation/near_ablation_summary.png`
 - 发布：`results/artifact_validation_202606-v1.json`、`results/publish_info.json`
 
 ## 5. 仍待 A / C 交接后由 B 汇总的 M2 内容（未填造）
@@ -97,10 +98,11 @@ python scripts/b_publish_and_report.py --skip-publish --version 202606-v1
 ## 6. 一键复现命令
 
 ```powershell
+python scripts/00_compute_smoke.py --device auto --batch-size 1 --threads 8
 python scripts/01_data_check.py
-python scripts/etl_parquet_duckdb.py
-python scripts/02_train_model.py --steps 956 --batch-size 2 --lr 1e-3 --seeds 42 --threads 8
-python scripts/03_train_experiment.py --steps 956 --batch-size 2 --lr 1e-3 --seeds 42 2026 --threads 8
+python scripts/etl_parquet_duckdb.py --publish-version 202606-v1
+python scripts/02_train_model.py --steps 956 --batch-size 2 --lr 1e-3 --seeds 42 --device auto --threads 8
+python scripts/03_train_experiment.py --steps 956 --batch-size 2 --lr 1e-3 --seeds 42 2026 --device auto --threads 8
 python scripts/b_publish_and_report.py --version 202606-v1
 python -m pytest tests -q
 ```

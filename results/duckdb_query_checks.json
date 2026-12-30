@@ -1,0 +1,111 @@
+{
+  "generated_at": "2026-12-30T14:17:19+08:00",
+  "warehouse_duckdb": "C:\\school\\lightening\\thunder\\data\\warehouse\\thunder.duckdb",
+  "sql_template": "C:\\school\\lightening\\thunder\\pipeline\\sql\\duckdb_queries.sql",
+  "checks": [
+    {
+      "name": "all_11:45_12:45",
+      "expected": [
+        3101,
+        815,
+        1615,
+        1486,
+        91.1
+      ],
+      "actual": [
+        3101,
+        815,
+        1615,
+        1486,
+        91.1
+      ],
+      "ok": true
+    },
+    {
+      "name": "FDR-05_11:45_12:45",
+      "expected": [
+        13,
+        6,
+        1,
+        12,
+        10.6
+      ],
+      "actual": [
+        13,
+        6,
+        1,
+        12,
+        10.6
+      ],
+      "ok": true
+    },
+    {
+      "name": "all_12:45_13:00",
+      "expected": [
+        2319,
+        571,
+        1045,
+        1274,
+        148.2
+      ],
+      "actual": [
+        2319,
+        571,
+        1045,
+        1274,
+        148.2
+      ],
+      "ok": true
+    },
+    {
+      "name": "all_jun15",
+      "expected": [
+        12076,
+        1407,
+        5875,
+        6201,
+        164.9
+      ],
+      "actual": [
+        12076,
+        1407,
+        5875,
+        6201,
+        164.9
+      ],
+      "ok": true
+    },
+    {
+      "name": "view_cell",
+      "ok": true,
+      "actual": 1855,
+      "expected": 1855
+    },
+    {
+      "name": "view_current_ge_50ka",
+      "ok": true,
+      "actual": 5160
+    },
+    {
+      "name": "view_frame_1395",
+      "expected": [
+        2319,
+        571,
+        148.2
+      ],
+      "actual": [
+        2319,
+        571,
+        148.2
+      ],
+      "ok": true
+    },
+    {
+      "name": "events_by_line_unique_events_equals_corridor_join",
+      "expected": 7666,
+      "actual": 7666,
+      "ok": true
+    }
+  ],
+  "all_ok": true
+}

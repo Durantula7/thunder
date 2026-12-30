@@ -11,6 +11,7 @@ h1x24/h3x8 seed=2026），完成后更新消融报告、指标与校准图。
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -25,6 +26,7 @@ def main() -> int:
     parser.add_argument("--batch-size", type=int, default=2)
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--seeds", type=int, nargs="+", default=[42, 2026])
+    parser.add_argument("--device", default=os.environ.get("TRAIN_DEVICE", "auto"), help="auto / cpu / cuda；也可用环境变量 TRAIN_DEVICE")
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--force", action="store_true", help="重跑所有实验 run")
     args = parser.parse_args()
@@ -32,7 +34,7 @@ def main() -> int:
     from pipeline import config as C
     from pipeline import m3
 
-    specs = m3.experiment_specs(max_steps=args.steps, batch_size=args.batch_size, lr=args.lr, seeds=args.seeds)
+    specs = m3.experiment_specs(max_steps=args.steps, batch_size=args.batch_size, lr=args.lr, seeds=args.seeds, device=args.device)
     m3.run_suite(specs, force=args.force, skip_existing=True, thread_count=args.threads)
     official_path = C.RESULTS_DIR / "official_runs.json"
     if official_path.exists():

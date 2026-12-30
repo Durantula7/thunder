@@ -51,7 +51,7 @@ class TrainSpec:
     moe_aux_weight: float = 0.01
     focal_gamma: float = 2.0
     focal_alpha: float = 0.25
-    device: str = "cpu"
+    device: str = "auto"
     official: bool = False
     model_preset: str = "compact_cpu"
 
@@ -84,6 +84,77 @@ def focal_bce_with_logits(logits: torch.Tensor, targets: torch.Tensor, gamma: fl
     alpha_t = alpha * targets + (1.0 - alpha) * (1.0 - targets)
     loss = alpha_t * (1.0 - pt).pow(gamma) * bce
     return loss.mean()
+
+
+def resolve_device(value: str = "auto") -> str:
+    """解析 TRAIN_DEVICE / --device：auto 在 CUDA 可用时选 cuda，否则 cpu。"""
+    v = (value or "auto").strip().lower()
+    if v == "auto":
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    if v.startswith("cuda") and not torch.cuda.is_available():
+        raise RuntimeError(f"请求设备 {v} 但当前环境 CUDA 不可用；请改用 TRAIN_DEVICE=cpu 或 auto")
+    if v not in ("cpu",) and not v.startswith("cuda"):
+        raise ValueError(f"未知设备: {value}")
+    return v
+
+
+def run_compute_smoke(*, device: str = "auto", batch_size: int = 1) -> dict[str, Any]:
+    """PDF 第 11 页要求：训练前先测前向、反向、耗时与显存/内存，并记录到 results/compute_smoke.json。"""
+    resolved = resolve_device(device)
+    set_seed(42)
+    torch.manual_seed(42)
+    cfg = compact_cpu_config()
+    model = build_model("near", cfg).to(resolved)
+    x = torch.randn(batch_size, C.HISTORY_FRAMES, C.FEATURE_CHANNELS, C.ROWS, C.COLS, device=resolved)
+    y = (torch.rand(batch_size, 2, C.ROWS, C.COLS, device=resolved) > 0.95).float()
+    # 预热一次，避免首次分配干扰计时
+    logits, aux = model(x)
+    loss = F.binary_cross_entropy_with_logits(logits, y) + 0.01 * aux
+    loss.backward()
+    model.zero_grad(set_to_none=True)
+    if resolved.startswith("cuda"):
+        torch.cuda.synchronize()
+        torch.cuda.reset_peak_memory_stats()
+    import psutil  # 可选；无则只记录可用信息
+
+    proc = psutil.Process(os.getpid())
+    rss_before = proc.memory_info().rss
+    t0 = time.perf_counter()
+    logits, aux = model(x)
+    loss = F.binary_cross_entropy_with_logits(logits, y) + 0.01 * aux
+    forward_sec = time.perf_counter() - t0
+    t1 = time.perf_counter()
+    loss.backward()
+    backward_sec = time.perf_counter() - t1
+    if resolved.startswith("cuda"):
+        torch.cuda.synchronize()
+        peak_mem_mb = round(torch.cuda.max_memory_allocated() / (1024 * 1024), 3)
+        peak_mem_kind = "cuda_max_memory_allocated_mb"
+    else:
+        peak_mem_mb = round(max(proc.memory_info().rss, rss_before) / (1024 * 1024), 3)
+        peak_mem_kind = "process_rss_mb"
+    result = {
+        "generated_at": now_iso(),
+        "torch_version": torch.__version__,
+        "cuda_available": bool(torch.cuda.is_available()),
+        "requested_device": device,
+        "resolved_device": resolved,
+        "model_preset": cfg.name,
+        "product": "near",
+        "parameter_count": model.parameter_count(),
+        "batch_size": batch_size,
+        "input_shape": list(x.shape),
+        "precision": "fp32",
+        "num_workers": 0,
+        "forward_sec": round(float(forward_sec), 4),
+        "backward_sec": round(float(backward_sec), 4),
+        "loss": round(float(loss.detach().cpu()), 6),
+        "peak_memory": peak_mem_mb,
+        "peak_memory_kind": peak_mem_kind,
+        "note": "PDF 第 11 页起始配置为 TRAIN_DEVICE=auto、BATCH_SIZE=1、NUM_WORKERS=0、PRECISION=fp32；正式 CPU 实验因实测可行调整为 batch=2，见模型卡。",
+    }
+    write_json(C.RESULTS_DIR / "compute_smoke.json", result)
+    return result
 
 
 def model_config_for_variant(variant: str, preset: str = "compact_cpu") -> SwinMoEConfig:
@@ -397,9 +468,7 @@ def train_and_evaluate(
     torch.manual_seed(spec.seed)
     np.random.seed(spec.seed)
     set_seed(spec.seed)
-    device = spec.device
-    if device.startswith("cuda") and not torch.cuda.is_available():
-        raise RuntimeError("请求 CUDA 但当前环境不可用；CPU 运行请使用 TRAIN_DEVICE=cpu")
+    device = resolve_device(spec.device)
 
     model_cfg = model_config_for_variant(spec.variant, spec.model_preset)
     model = build_model(spec.product, model_cfg).to(device)
@@ -528,6 +597,9 @@ def train_and_evaluate(
         "model_version": spec.model_version,
         "model_preset": spec.model_preset,
         "model_config": model_cfg.to_dict(),
+        "device": device,
+        "precision": "fp32",
+        "num_workers": 0,
         "parameter_count": parameter_count,
         "moe_layer_count": model.moe_layer_count,
         "batch_size": spec.batch_size,
@@ -576,7 +648,14 @@ def train_and_evaluate(
 # ---------------------------------------------------------------------------
 # 实验套件
 # ---------------------------------------------------------------------------
-def default_specs(*, max_steps: int = 956, batch_size: int = 2, lr: float = 1e-3, seeds: Sequence[int] = C.SEEDS) -> list[TrainSpec]:
+def default_specs(
+    *,
+    max_steps: int = 956,
+    batch_size: int = 2,
+    lr: float = 1e-3,
+    seeds: Sequence[int] = C.SEEDS,
+    device: str = "auto",
+) -> list[TrainSpec]:
     specs: list[TrainSpec] = []
     # near 基线 + 两个单变量对照，双种子
     for variant in ("baseline", "no_moe", "focal"):
@@ -589,6 +668,7 @@ def default_specs(*, max_steps: int = 956, batch_size: int = 2, lr: float = 1e-3
                     max_steps_per_epoch=max_steps,
                     batch_size=batch_size,
                     lr=lr,
+                    device=device,
                     official=(variant == "baseline" and int(seed) == int(seeds[0])),
                 )
             )
@@ -603,18 +683,31 @@ def default_specs(*, max_steps: int = 956, batch_size: int = 2, lr: float = 1e-3
                     max_steps_per_epoch=max_steps,
                     batch_size=batch_size,
                     lr=lr,
+                    device=device,
                     official=(int(seed) == int(seeds[0])),
                 )
             )
     return specs
 
 
-def official_specs(*, max_steps: int = 956, batch_size: int = 2, lr: float = 1e-3, seeds: Sequence[int] = C.SEEDS) -> list[TrainSpec]:
-    return [s for s in default_specs(max_steps=max_steps, batch_size=batch_size, lr=lr, seeds=seeds) if s.official]
+def official_specs(
+    *, max_steps: int = 956, batch_size: int = 2, lr: float = 1e-3, seeds: Sequence[int] = C.SEEDS, device: str = "auto"
+) -> list[TrainSpec]:
+    return [
+        s
+        for s in default_specs(max_steps=max_steps, batch_size=batch_size, lr=lr, seeds=seeds, device=device)
+        if s.official
+    ]
 
 
-def experiment_specs(*, max_steps: int = 956, batch_size: int = 2, lr: float = 1e-3, seeds: Sequence[int] = C.SEEDS) -> list[TrainSpec]:
-    return [s for s in default_specs(max_steps=max_steps, batch_size=batch_size, lr=lr, seeds=seeds) if not s.official]
+def experiment_specs(
+    *, max_steps: int = 956, batch_size: int = 2, lr: float = 1e-3, seeds: Sequence[int] = C.SEEDS, device: str = "auto"
+) -> list[TrainSpec]:
+    return [
+        s
+        for s in default_specs(max_steps=max_steps, batch_size=batch_size, lr=lr, seeds=seeds, device=device)
+        if not s.official
+    ]
 
 
 def run_suite(
@@ -700,6 +793,9 @@ def validate_artifact_dir(root: Path, *, deep: bool = False) -> dict[str, Any]:
     if set(by_product) != set(C.PRODUCT_ORDER):
         errors.append(f"manifest 产品集合应为 {list(C.PRODUCT_ORDER)}，实际 {sorted(by_product)}")
     checked_files = 0
+    demo_day = "2026-06-15"
+    demo_day_frames = list(range(14 * 96, 15 * 96))  # 1344..1439，日 51 号为 1395
+    demo_day_coverage: dict[str, bool] = {p: False for p in C.PRODUCT_ORDER}
     for product in C.PRODUCT_ORDER:
         K = int(C.PRODUCTS[product]["head_count"])
         plist = sorted(by_product.get(product, []), key=lambda x: x.get("date", ""))
@@ -715,6 +811,11 @@ def validate_artifact_dir(root: Path, *, deep: bool = False) -> dict[str, Any]:
                 errors.append(f"{product} {e.get('date')} frame_ids 不连续或非升序")
             if len(e.get("thresholds", [])) != K:
                 errors.append(f"{product} {e.get('date')} thresholds 长度应为 {K}")
+            if e.get("date") == demo_day:
+                if list(e.get("frame_ids", [])) == demo_day_frames:
+                    demo_day_coverage[product] = True
+                else:
+                    errors.append(f"{product} 演示日 {demo_day} 必须覆盖 96 帧 1344..1439")
             pred_path = root / "predictions" / product / f"{e['date']}.npy"
             lab_path = root / "labels" / product / f"{e['date']}.npy"
             if not pred_path.exists() or not lab_path.exists():
@@ -739,6 +840,20 @@ def validate_artifact_dir(root: Path, *, deep: bool = False) -> dict[str, Any]:
                 if not np.isin(lab_arr, [0, 1]).all():
                     errors.append(f"{lab_path.name} 标签非 0/1")
             checked_files += 2
+        if not demo_day_coverage.get(product, False):
+            errors.append(f"{product} 缺少演示日 96 帧覆盖")
+    # events/tables 发布核验
+    import pyarrow.parquet as pq
+
+    event_parts = sorted((root / "events").glob("date=*/*.parquet"))
+    event_rows = sum(int(pq.ParquetFile(p).metadata.num_rows) for p in event_parts)
+    table_parts = sorted((root / "tables").glob("*.parquet"))
+    if len(event_parts) != 30:
+        errors.append(f"events 分区数应为 30，实际 {len(event_parts)}")
+    if event_rows != C.EXPECTED_TOTAL_STROKES:
+        errors.append(f"events 行数应为 {C.EXPECTED_TOTAL_STROKES}，实际 {event_rows}")
+    if len(table_parts) != 7:
+        errors.append(f"tables 表数应为 7，实际 {len(table_parts)}")
     result = {
         "validated_at": now_iso(),
         "root": str(root),
@@ -746,6 +861,10 @@ def validate_artifact_dir(root: Path, *, deep: bool = False) -> dict[str, Any]:
         "entries": len(entries),
         "checked_npy_files": checked_files,
         "deep_checked_first_last_day": bool(deep),
+        "demo_day_96": {"date": demo_day, "frames": [1344, 1439], "products": demo_day_coverage},
+        "events_partitions": len(event_parts),
+        "events_rows": event_rows,
+        "tables_parquet": len(table_parts),
         "ok": len(errors) == 0,
         "errors": errors[:50],
         "total_errors": len(errors),
@@ -882,11 +1001,16 @@ def build_metrics_json(official_runs: dict[str, dict[str, Any]]) -> dict[str, An
         run = read_json(RESULTS_RUNS_DIR / f"{official_runs[product]['run_id']}.json")
         for it in run["metrics"]:
             items.append(it)
+    split = D.get_split()
     payload = {
         "schema": "b-metrics-v1",
         "generated_at": now_iso(),
         "version": C.RELEASE_VERSION,
+        "data_version": "雷电风险预测学生实验数据包 v2（课程清洁版，2 km，15 min，虚拟时间 2026-06）",
         "domain": C.PRIMARY_DOMAIN,
+        "split_counts": split["counts"],
+        "split_ranges": split["ranges"],
+        "split_file": str(C.RESULTS_DIR / "split.json"),
         "official_models": {
             p: {
                 "run_id": official_runs[p]["run_id"],
@@ -1059,11 +1183,15 @@ def write_m3_reports(official_runs: dict[str, dict[str, Any]] | None = None) -> 
                     "val_csi_mean": round(float(np.mean(val_csi)), 4),
                     "test_csi_mean": round(float(np.mean(csi)), 4),
                     "test_csi_std": round(float(np.std(csi)), 4),
+                    "test_csi_min": round(float(np.min(csi)), 4),
+                    "test_csi_max": round(float(np.max(csi)), 4),
                     "test_pod_mean": round(float(np.mean(pod)), 4),
                     "test_far_mean": round(float(np.mean(far)), 4),
                     "test_hss_mean": round(float(np.mean(hss)), 4),
                     "test_brier_mean": round(float(np.mean(brier)), 4),
                     "test_brier_std": round(float(np.std(brier)), 4),
+                    "test_brier_min": round(float(np.min(brier)), 4),
+                    "test_brier_max": round(float(np.max(brier)), 4),
                     "test_ece_mean": round(float(np.mean(ece)), 4),
                 }
             )
@@ -1083,14 +1211,15 @@ def write_m3_reports(official_runs: dict[str, dict[str, Any]] | None = None) -> 
         "",
         "## 1. near 双头单变量对照",
         "",
-        "| 变体 | 种子 | val CSI | test CSI (mean±std) | POD | FAR | HSS | Brier (mean±std) | ECE |",
+        "| 变体 | 种子 | val CSI | test CSI mean ± std [min, max] | POD | FAR | HSS | Brier mean ± std [min, max] | ECE |",
         "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for row in near_rows:
         ab.append(
             f"| `{row['variant']}` | {', '.join(map(str, row['seeds']))} ({row['n']} run) | {row['val_csi_mean']:.4f} | "
-            f"{row['test_csi_mean']:.4f} ± {row['test_csi_std']:.4f} | {row['test_pod_mean']:.4f} | {row['test_far_mean']:.4f} | "
-            f"{row['test_hss_mean']:.4f} | {row['test_brier_mean']:.4f} ± {row['test_brier_std']:.4f} | {row['test_ece_mean']:.4f} |"
+            f"{row['test_csi_mean']:.4f} ± {row['test_csi_std']:.4f} [{row['test_csi_min']:.4f}, {row['test_csi_max']:.4f}] | "
+            f"{row['test_pod_mean']:.4f} | {row['test_far_mean']:.4f} | {row['test_hss_mean']:.4f} | "
+            f"{row['test_brier_mean']:.4f} ± {row['test_brier_std']:.4f} [{row['test_brier_min']:.4f}, {row['test_brier_max']:.4f}] | {row['test_ece_mean']:.4f} |"
         )
     ab += [
         "",
@@ -1098,14 +1227,15 @@ def write_m3_reports(official_runs: dict[str, dict[str, Any]] | None = None) -> 
         "",
         "## 2. h1x24 / h3x8 主基线复验",
         "",
-        "| 产品 | 变体 | 种子 | val CSI | test CSI (mean±std) | POD | FAR | HSS | Brier | ECE |",
+        "| 产品 | 变体 | 种子 | val CSI | test CSI mean ± std [min, max] | POD | FAR | HSS | Brier | ECE |",
         "|---|---|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
     for row in main_rows:
         ab.append(
             f"| `{row['product']}` | `{row['variant']}` | {', '.join(map(str, row['seeds']))} | {row['val_csi_mean']:.4f} | "
-            f"{row['test_csi_mean']:.4f} ± {row['test_csi_std']:.4f} | {row['test_pod_mean']:.4f} | {row['test_far_mean']:.4f} | "
-            f"{row['test_hss_mean']:.4f} | {row['test_brier_mean']:.4f} | {row['test_ece_mean']:.4f} |"
+            f"{row['test_csi_mean']:.4f} ± {row['test_csi_std']:.4f} [{row['test_csi_min']:.4f}, {row['test_csi_max']:.4f}] | "
+            f"{row['test_pod_mean']:.4f} | {row['test_far_mean']:.4f} | {row['test_hss_mean']:.4f} | "
+            f"{row['test_brier_mean']:.4f} | {row['test_ece_mean']:.4f} |"
         )
     ab += [
         "",
@@ -1190,9 +1320,36 @@ def write_m3_reports(official_runs: dict[str, dict[str, Any]] | None = None) -> 
                 f"{np.mean([x['far'] for x in subs]):.4f} | {np.mean([x['hss'] for x in subs]):.4f} | {np.mean([x['brier'] for x in subs]):.5f} | "
                 f"{np.mean([x['ece'] for x in subs]):.5f} | {subs[0]['samples']:,} |"
             )
-    ev += ["", "## 4. 校准可靠性图", ""]
+    ev += [
+        "",
+        "## 4. 手算核对（真实混淆矩阵）",
+        "",
+        "取正式 `near` 模型 test 段的真实混淆矩阵，按公式手算并与 `metrics.json` 自动计算值核对：",
+        "`POD=TP/(TP+FN)`、`FAR=FP/(TP+FP)`、`CSI=TP/(TP+FN+FP)`、`HSS=2(TP·TN−FN·FP)/[(TP+FN)(FN+TN)+(TP+FP)(FP+TN)]`。",
+        "",
+        "| 产品/头 | TP | FP | FN | TN | 手算 POD | 手算 FAR | 手算 CSI | 手算 HSS | 与脚本一致 |",
+        "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+    ]
+    near_official = read_json(RESULTS_RUNS_DIR / f"{official_runs['near']['run_id']}.json")
+    for it in [x for x in near_official["metrics"] if x["split"] == "test"]:
+        tp, fp, fn, tn = int(it["tp"]), int(it["fp"]), int(it["fn"]), int(it["tn"])
+        pod_h = tp / (tp + fn) if (tp + fn) else 0.0
+        far_h = fp / (tp + fp) if (tp + fp) else 0.0
+        csi_h = tp / (tp + fn + fp) if (tp + fn + fp) else 0.0
+        den = (tp + fn) * (fn + tn) + (tp + fp) * (fp + tn)
+        hss_h = 2.0 * (tp * tn - fn * fp) / den if den > 0 else 0.0
+        consistent = (
+            abs(pod_h - it["pod"]) <= 2e-6
+            and abs(far_h - it["far"]) <= 2e-6
+            and abs(csi_h - it["csi"]) <= 2e-6
+            and abs(hss_h - it["hss"]) <= 2e-6
+        )
+        ev.append(
+            f"| `near`/{it['head_name']} | {tp} | {fp} | {fn} | {tn} | {pod_h:.6f} | {far_h:.6f} | {csi_h:.6f} | {hss_h:.6f} | {'PASS' if consistent else 'FAIL'} |"
+        )
+    ev += ["", "## 5. 校准可靠性图", ""]
     ev += [f"- `{p}`：`{path}`" for p, path in fig_paths.items() if p.startswith("calibration_")]
-    ev += ["", "## 5. 阈值迁移与限制", "", "- val 0–3 h 正样本率约 1.06%，test 约 4.02%，基准率相差约 4 倍；按 val 选出的阈值迁移到 test 会出现漏报/空报结构变化。", "- 已严格禁止用 test 调阈值或校准器；报告中保留全部负结果。", "- CPU 环境采用紧凑配置与受限训练步数，指标衡量的是当前真实可复现产物，不代表 GPU 充分训练的极限。"]
+    ev += ["", "## 6. 阈值迁移与限制", "", "- val 0–3 h 正样本率约 1.06%，test 约 4.02%，基准率相差约 4 倍；按 val 选出的阈值迁移到 test 会出现漏报/空报结构变化。", "- 已严格禁止用 test 调阈值或校准器；报告中保留全部负结果。", "- CPU 环境采用紧凑配置与受限训练步数，指标衡量的是当前真实可复现产物，不代表 GPU 充分训练的极限。"]
     (C.RESULTS_DIR / "eval_report.md").write_text("\n".join(ev) + "\n", encoding="utf-8")
 
     # model_card.md
@@ -1244,6 +1401,10 @@ def write_m3_reports(official_runs: dict[str, dict[str, Any]] | None = None) -> 
         )
     mc += [
         "",
+        "- 优化器：AdamW（weight_decay=0.01，梯度裁剪 1.0，余弦学习率退火至初始值的 5%）；损失：逐格逐头 BCE + 0.01×MoE 负载均衡辅助损失（局部 MoE）；每产品分别 1 个 epoch（956 步，batch=2）。",
+        "- 环境与起点配置：PDF 第 11 页起点为 `TRAIN_DEVICE=auto`、`BATCH_SIZE=1`、`NUM_WORKERS=0`、`PRECISION=fp32`；本机 CPU-only 冒烟实测（`results/compute_smoke.json`：batch=1，前向约 0.012 s、反向约 0.011 s）后按机器调整为 batch=2 并记录，`NUM_WORKERS=0`、`PRECISION=fp32` 不变。",
+        "- `TRAIN_DEVICE=auto` 在 CUDA 可用时解析为 cuda，否则 cpu；正式发布的 10 个 run 均在 CPU 上完成，device 解析结果已在运行配置中记录。",
+        "",
         "## 5. 校准与阈值",
         "",
         "| 产品 | 头 | 选中校准 | 阈值 | val Brier |",
@@ -1253,11 +1414,18 @@ def write_m3_reports(official_runs: dict[str, dict[str, Any]] | None = None) -> 
         run = read_json(RESULTS_RUNS_DIR / f"{official_runs[product]['run_id']}.json")
         for h in run["calibration_comparison"]["heads"]:
             mc.append(f"| `{product}` | {h['head']} | `{h['selected']}` | {h['threshold']:.6f} | {h[h['selected']]['brier']:.6f} |")
-    mc += ["", "## 6. 正式模型指标摘要（test，已校准）", "", "| 产品 | CSI | POD | FAR | HSS | Brier | ECE |", "|---|---:|---:|---:|---:|---:|---:|"]
+    mc += ["", "## 6. 正式模型指标摘要（已校准）", "", "| 产品 | split | 样本数/头 | CSI | POD | FAR | HSS | Brier | ECE |", "|---|---|---:|---:|---:|---:|---:|---:|---:|"]
     for product in C.PRODUCT_ORDER:
         run = read_json(RESULTS_RUNS_DIR / f"{official_runs[product]['run_id']}.json")
-        tm = run["test_macro"]
-        mc.append(f"| `{product}` | {tm['csi']:.4f} | {tm['pod']:.4f} | {tm['far']:.4f} | {tm['hss']:.4f} | {tm['brier']:.5f} | {tm['ece']:.5f} |")
+        for split_name in ("train", "val", "test"):
+            subs = [x for x in run["metrics"] if x["split"] == split_name]
+            if not subs:
+                continue
+            mc.append(
+                f"| `{product}` | {split_name} | {subs[0]['samples']:,} | {np.mean([x['csi'] for x in subs]):.4f} | "
+                f"{np.mean([x['pod'] for x in subs]):.4f} | {np.mean([x['far'] for x in subs]):.4f} | "
+                f"{np.mean([x['hss'] for x in subs]):.4f} | {np.mean([x['brier'] for x in subs]):.5f} | {np.mean([x['ece'] for x in subs]):.5f} |"
+            )
     mc += [
         "",
         "## 7. 已知限制与未完成项",

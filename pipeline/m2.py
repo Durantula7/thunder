@@ -96,7 +96,7 @@ def create_duckdb_views(version: str) -> Path:
         for parquet in sorted((root / "tables").glob("*.parquet")):
             view = parquet.stem.replace("-", "_")
             con.execute(f"CREATE OR REPLACE VIEW {view} AS SELECT * FROM read_parquet('{_duck_path(parquet)}')")
-        # 常用查询：按日/格点/电流筛选
+        # 常用查询入口：按日 / 格点 / 电流筛选
         con.execute(
             """
             CREATE OR REPLACE VIEW events_query AS
@@ -104,9 +104,187 @@ def create_duckdb_views(version: str) -> Path:
             FROM events
             """
         )
+        con.execute(
+            """
+            CREATE OR REPLACE VIEW events_current AS
+            SELECT event_id, time, row, col, cell_id, current_ka, ABS(current_ka) AS abs_current_ka, in_grid, date
+            FROM events
+            """
+        )
+        # 线路走廊唯一格（按 line_id 去重格点）与按线路事件入口
+        con.execute(
+            """
+            CREATE OR REPLACE VIEW line_corridor_cells AS
+            SELECT DISTINCT line_id, cell_id
+            FROM towers
+            """
+        )
+        con.execute(
+            """
+            CREATE OR REPLACE VIEW events_by_line AS
+            SELECT l.line_id, e.event_id, e.time, e.row, e.col, e.cell_id, e.current_ka, e.in_grid, e.date
+            FROM events e
+            JOIN line_corridor_cells l ON e.cell_id = l.cell_id
+            WHERE e.in_grid = 1
+            """
+        )
+        con.execute(
+            """
+            CREATE OR REPLACE VIEW events_by_cell AS
+            SELECT cell_id, COUNT(*) AS stroke_count, MAX(ABS(current_ka)) AS max_abs_ka,
+                   SUM(CASE WHEN current_ka > 0 THEN 1 ELSE 0 END) AS positive,
+                   SUM(CASE WHEN current_ka < 0 THEN 1 ELSE 0 END) AS negative
+            FROM events
+            WHERE in_grid = 1
+            GROUP BY cell_id
+            """
+        )
+        con.execute(
+            """
+            CREATE OR REPLACE VIEW events_by_frame AS
+            SELECT CAST(FLOOR((epoch(CAST(time AS TIMESTAMP)) - epoch(TIMESTAMP '2026-06-01 00:00:00')) / 900.0) AS BIGINT) AS frame_idx,
+                   COUNT(*) AS strokes,
+                   COUNT(DISTINCT cell_id) AS active_cells,
+                   MAX(ABS(current_ka)) AS max_abs_ka
+            FROM events
+            WHERE in_grid = 1
+            GROUP BY 1
+            """
+        )
     finally:
         con.close()
+    # SQL 查询模板（按时间 / 格点 / 线路 / 电流）
+    sql_dir = Path(__file__).resolve().parent / "sql"
+    sql_dir.mkdir(parents=True, exist_ok=True)
+    sql_text = """-- DuckDB 查询入口示例（数据库：data/warehouse/thunder.duckdb；schema：b_warehouse）
+-- 用法：con = duckdb.connect(..., read_only=True); con.execute("USE b_warehouse")
+-- 说明：所有统计只计 in_grid=1；区间为 [start, end) 左闭右开；电流单位为 kA；线路走廊按 towers 唯一 cell_id 去重。
+
+-- 1) 按时间与全域统计
+SELECT COUNT(*) AS total_strokes,
+       COUNT(DISTINCT cell_id) AS active_cells,
+       SUM(CASE WHEN current_ka > 0 THEN 1 ELSE 0 END) AS positive,
+       SUM(CASE WHEN current_ka < 0 THEN 1 ELSE 0 END) AS negative,
+       MAX(ABS(current_ka)) AS max_abs_ka
+FROM events
+WHERE in_grid = 1
+  AND time >= '2026-06-15 11:45:00' AND time < '2026-06-15 12:45:00';
+
+-- 2) 按线路走廊（唯一格）统计
+SELECT COUNT(*) AS total_strokes,
+       COUNT(DISTINCT cell_id) AS active_cells,
+       MAX(ABS(current_ka)) AS max_abs_ka
+FROM events_by_line
+WHERE line_id = 'FDR-05'
+  AND time >= '2026-06-15 11:45:00' AND time < '2026-06-15 12:45:00';
+
+-- 3) 按格点聚合
+SELECT * FROM events_by_cell WHERE cell_id = 2032;
+
+-- 4) 按电流强度筛选（注意：in_grid=1）
+SELECT event_id, time, cell_id, current_ka, abs_current_ka
+FROM events_current
+WHERE in_grid = 1 AND abs_current_ka >= 50.0
+ORDER BY time, event_id
+LIMIT 100;
+
+-- 5) 按 15 min 帧聚合
+SELECT * FROM events_by_frame WHERE frame_idx = 1395;
+"""
+    (sql_dir / "duckdb_queries.sql").write_text(sql_text, encoding="utf-8")
     return db_path
+
+
+def verify_query_views(db_path: Path | None = None) -> dict[str, Any]:
+    """用 DuckDB 查询视图复核 PDF 第 12 页示例与各查询入口。"""
+    db_path = db_path or (C.WAREHOUSE_DIR / "thunder.duckdb")
+    con = duckdb.connect(str(db_path), read_only=True)
+    checks: list[dict[str, Any]] = []
+    try:
+        con.execute("USE b_warehouse")
+
+        def q(sql: str) -> tuple:
+            return con.execute(sql).fetchone()
+
+        # PDF 第 12 页示例（全域 / FDR-05 走廊 / 当前 15 min / 全天）
+        a = q(
+            """
+            SELECT COUNT(*), COUNT(DISTINCT cell_id),
+                   SUM(CASE WHEN current_ka > 0 THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN current_ka < 0 THEN 1 ELSE 0 END),
+                   ROUND(MAX(ABS(current_ka)), 1)
+            FROM events
+            WHERE in_grid = 1 AND time >= '2026-06-15 11:45:00' AND time < '2026-06-15 12:45:00'
+            """
+        )
+        checks.append({"name": "all_11:45_12:45", "expected": [3101, 815, 1615, 1486, 91.1], "actual": list(a), "ok": tuple(a) == (3101, 815, 1615, 1486, 91.1)})
+        b = q(
+            """
+            SELECT COUNT(*), COUNT(DISTINCT cell_id),
+                   SUM(CASE WHEN current_ka > 0 THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN current_ka < 0 THEN 1 ELSE 0 END),
+                   ROUND(MAX(ABS(current_ka)), 1)
+            FROM events_by_line
+            WHERE line_id = 'FDR-05' AND time >= '2026-06-15 11:45:00' AND time < '2026-06-15 12:45:00'
+            """
+        )
+        checks.append({"name": "FDR-05_11:45_12:45", "expected": [13, 6, 1, 12, 10.6], "actual": list(b), "ok": tuple(b) == (13, 6, 1, 12, 10.6)})
+        c = q(
+            """
+            SELECT COUNT(*), COUNT(DISTINCT cell_id),
+                   SUM(CASE WHEN current_ka > 0 THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN current_ka < 0 THEN 1 ELSE 0 END),
+                   ROUND(MAX(ABS(current_ka)), 1)
+            FROM events
+            WHERE in_grid = 1 AND time >= '2026-06-15 12:45:00' AND time < '2026-06-15 13:00:00'
+            """
+        )
+        checks.append({"name": "all_12:45_13:00", "expected": [2319, 571, 1045, 1274, 148.2], "actual": list(c), "ok": tuple(c) == (2319, 571, 1045, 1274, 148.2)})
+        d = q(
+            """
+            SELECT COUNT(*), COUNT(DISTINCT cell_id),
+                   SUM(CASE WHEN current_ka > 0 THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN current_ka < 0 THEN 1 ELSE 0 END),
+                   ROUND(MAX(ABS(current_ka)), 1)
+            FROM events
+            WHERE in_grid = 1 AND time >= '2026-06-15 00:00:00' AND time < '2026-06-16 00:00:00'
+            """
+        )
+        checks.append({"name": "all_jun15", "expected": [12076, 1407, 5875, 6201, 164.9], "actual": list(d), "ok": tuple(d) == (12076, 1407, 5875, 6201, 164.9)})
+        # 各查询入口可用性
+        cell_cnt = int(q("SELECT COUNT(*) FROM events_by_cell")[0])
+        cur_cnt = int(q("SELECT COUNT(*) FROM events_current WHERE in_grid = 1 AND abs_current_ka >= 50.0")[0])
+        frame_row = q("SELECT strokes, active_cells, ROUND(max_abs_ka, 1) FROM events_by_frame WHERE frame_idx = 1395")
+        checks.append({"name": "view_cell", "ok": cell_cnt == 1855, "actual": cell_cnt, "expected": 1855})
+        checks.append({"name": "view_current_ge_50ka", "ok": cur_cnt > 0, "actual": cur_cnt})
+        checks.append({"name": "view_frame_1395", "expected": [2319, 571, 148.2], "actual": list(frame_row), "ok": tuple(frame_row) == (2319, 571, 148.2)})
+        # 外键：所有走廊格均来自 towers，events_by_line 总数等于按走廊格去重后的事件数（只统计 in_grid=1）
+        # 注：同一格可被多条线路共享，events_by_line 按 line_id 展开，因此用 DISTINCT event_id 核验
+        line_unique_events = int(q("SELECT COUNT(DISTINCT event_id) FROM events_by_line")[0])
+        line_direct = int(
+            q(
+                "SELECT COUNT(*) FROM events e WHERE e.in_grid = 1 AND e.cell_id IN (SELECT DISTINCT cell_id FROM towers)"
+            )[0]
+        )
+        checks.append(
+            {
+                "name": "events_by_line_unique_events_equals_corridor_join",
+                "expected": line_direct,
+                "actual": line_unique_events,
+                "ok": line_unique_events == line_direct,
+            }
+        )
+    finally:
+        con.close()
+    result = {
+        "generated_at": now_iso(),
+        "warehouse_duckdb": str(db_path),
+        "sql_template": str(Path(__file__).resolve().parent / "sql" / "duckdb_queries.sql"),
+        "checks": checks,
+        "all_ok": all(c["ok"] for c in checks),
+    }
+    write_json(C.RESULTS_DIR / "duckdb_query_checks.json", result)
+    return result
 
 
 def reconcile_with_duckdb(version: str = V0_VERSION) -> dict[str, Any]:
@@ -339,8 +517,21 @@ def write_m2_reports(*, version: str | None = None, reconciliation: dict[str, An
         lines.append(f"| `{name}` | {n:,} |")
     lines += [
         "",
-        "DuckDB 视图库位于 `data/warehouse/thunder.duckdb`（schema `b_warehouse`）：`events`（hive 分区，含 date）、`events_query`（按时间/格点/电流）、以及 7 张表对应视图。工作库不属于 git 交付物。",
+        "DuckDB 视图库位于 `data/warehouse/thunder.duckdb`（schema `b_warehouse`）：`events`（hive 分区，含 date）、`events_query` / `events_current`（按时间/格点/电流）、`events_by_line`（线路走廊唯一格去重）、`events_by_cell`、`events_by_frame`，以及 7 张表对应视图。SQL 查询模板见 `pipeline/sql/duckdb_queries.sql`；工作库不属于 git 交付物。",
         "",
+        "### DuckDB 查询入口与 PDF 第 12 页示例核验",
+        "",
+    ]
+    qc_path = C.RESULTS_DIR / "duckdb_query_checks.json"
+    if qc_path.exists():
+        qc = read_json(qc_path)
+        lines += ["| 查询/核验 | 期望 | 实际 | 结果 |", "|---|---|---|---|"]
+        for chk in qc.get("checks", []):
+            lines.append(f"| `{chk['name']}` | {chk.get('expected', '非空/关系成立')} | {chk.get('actual')} | {'PASS' if chk['ok'] else 'FAIL'} |")
+        lines += ["", f"- 查询入口核验结论：**{'全部通过' if qc.get('all_ok') else '存在失败项'}**；机器可读结果见 `results/duckdb_query_checks.json`。", ""]
+    else:
+        lines += ["> 尚未执行 DuckDB 查询视图核验；运行 `python scripts/etl_parquet_duckdb.py` 生成。", ""]
+    lines += [
         "## 2. CSV / Parquet / DuckDB 对账",
         "",
         f"- CSV 总行数：{recon.get('csv_total_rows', 'NA'):,}；入格期望：372,914；格点场总和：{recon.get('counts_total_ref', 'NA'):,}。",
@@ -430,5 +621,6 @@ def run_m2(*, version: str = V0_VERSION, force: bool = False, publish_version: s
     C.ensure_working_dirs()
     info = write_events_and_tables(version, force=force)
     recon = reconcile_with_duckdb(version)
+    query_checks = verify_query_views(C.WAREHOUSE_DIR / "thunder.duckdb")
     write_m2_reports(version=publish_version or version, reconciliation=recon)
-    return {"etl": info, "reconciliation": recon}
+    return {"etl": info, "reconciliation": recon, "query_checks": query_checks}
