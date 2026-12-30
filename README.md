@@ -39,20 +39,26 @@ python -m pytest tests -q
 :: 1. 首次：构建镜像 + 把原始 CSV 导入 Docker 卷（可加 --train 在容器内完整训练并发布）
 setup.bat --data-dir "C:\path\to\02_原始数据"
 
-:: 2. 启动/停止前后端容器
-start.bat                 :: 启动后端 + 前端（默认 http://127.0.0.1:8080 / http://127.0.0.1:8000）
+:: 2. 启动/停止前后端容器（端口默认 8080/8000，可用 setup.bat --backend-port/--frontend-port 修改）
+start.bat                 :: 启动后端 + 前端
 start.bat backend         :: 只启动后端
 start.bat frontend        :: 启动前端（含依赖 backend）
 start.bat stop            :: 停止前后端容器（保留数据卷）
 start.bat stop frontend   :: 只停止前端
-start.bat restart backend :: 重启后端
+start.bat restart backend :: 重启后端（C 的 server/main.py 挂在卷上，重启即可加载）
+start.bat rebuild frontend:: 重新构建前端镜像（A 新增/更新 dashboard/ 后必须执行）
+start.bat rebuild backend :: 重新构建后端镜像（C 变更依赖后执行）
 start.bat status          :: 查看状态
 start.bat logs backend    :: 查看日志
 start.bat down            :: 删除容器（保留数据卷）
 start.bat reset --yes     :: 删除容器与数据卷（危险）
 ```
 
-> 当前仓库只有旧 Mock 后端与占位页，容器已支持自动切换：C 合入 `server/main.py` 后 `start.bat restart backend` 自动改用 `server.main:app`；A 将静态页放入 `dashboard/` 后 `start.bat restart frontend` 即可。首次构建镜像需几分钟，需先启动 Docker Desktop。
+**Docker 已按全组最终形态预留：**
+- **A 前端**：`frontend` 是 Node 22 + nginx 多阶段镜像；`dashboard/` 有 `package.json` 时自动 `npm ci/install + npm run build` 并发布 `dist/`（或 `build/`），没有时按静态站点发布。A 交付后执行 `start.bat rebuild frontend`。
+- **B 数据/模型**：`setup.bat` 把 CSV 导入卷并复制/校验 `artifacts/202606-v1/`；`setup.bat --train` 可在容器内完整训练并发布；默认 setup 的报告写 Docker 卷，不弄脏 git 跟踪的 `results/`。
+- **C 后端/智能体**：`backend` 容器含 FastAPI、DuckDB/Polars/PyArrow、LangGraph、LangChain-OpenAI、pytest/httpx，挂载 `server/ backend/ src/ realtime/ pipeline/ scripts/ tests/`；存在 `server/main.py` 自动切换 `server.main:app`，并注入 `PLANNER`、`LIGHTNING_AGENT_*`、`OPENAI_*` 环境变量。C 的 `tests/test_server_*.py` 和 B 的 `tests/test_b_pipeline.py` 均可在容器内运行（见 `docs/DOCKER.md` 第 8 节）。
+- 当前仓库尚未合入 A 的正式 Vue 三屏与 C 的 `server/main.py`，所以现在启动的仍是占位页 + 旧 Mock 后端；容器网络、代理、数据卷与自动入口切换已就绪。
 
 ## 旧底座 / Mock 联调（仍可用于回归，不代表 PDF 最终接口）
 

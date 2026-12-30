@@ -19,7 +19,8 @@ Usage:
 Actions:
   up | start | all       Start backend + frontend (default when no action is given)
   backend                Start backend only
-  frontend               Start frontend (its dependency backend is started too)
+  frontend               Start frontend (auto-starts backend dependency). If dashboard/ changed
+                         (Vue/static), rebuild first: start.bat rebuild frontend
   stop [target]          Stop backend/frontend containers (default target: all)
   down                   Remove containers/network, keep data volumes
   restart [target]       Restart backend/frontend/all and wait for health

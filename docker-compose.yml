@@ -20,13 +20,21 @@ services:
       LIGHTNING_RELEASE: ${RELEASE_VERSION:-202606-v1}
       APP_MODULE: ${APP_MODULE:-}
       PLANNER: ${PLANNER:-rule}
+      # C 的智能体外部 LLM 配置（只从环境变量 / .env.docker 读取，不写入镜像）
+      LIGHTNING_AGENT_MODEL: ${LIGHTNING_AGENT_MODEL:-}
+      LIGHTNING_AGENT_BASE_URL: ${LIGHTNING_AGENT_BASE_URL:-}
+      LIGHTNING_AGENT_API_KEY: ${LIGHTNING_AGENT_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
     volumes:
       # 只读挂载代码与数据产物；仅 results 可写（PDF 第 11 页部署约定）
       - ./backend:/app/backend:ro
       - ./src:/app/src:ro
       - ./server:/app/server:ro
+      - ./realtime:/app/realtime:ro
       - ./pipeline:/app/pipeline:ro
       - ./scripts:/app/scripts:ro
+      - ./tests:/app/tests:ro
       - ./results:/app/results
       - ./reports:/app/reports:ro
       - data:/app/data:ro
@@ -53,9 +61,8 @@ services:
     build:
       context: .
       dockerfile: docker/frontend/Dockerfile
-    volumes:
-      # A 的构建产物/静态页放在 dashboard/，容器直接只读提供；更新后 restart 即可
-      - ./dashboard:/usr/share/nginx/html:ro
+    # 前端镜像由多阶段 Dockerfile 构建：dashboard/ 有 package.json 时自动 npm build（Vue 3），
+    # 否则按静态站点发布。A 修改 dashboard/ 后执行 start.bat rebuild frontend 生效。
     ports:
       - "${FRONTEND_PORT:-8080}:80"
     depends_on:
@@ -89,6 +96,7 @@ services:
     volumes:
       - ./pipeline:/app/pipeline:ro
       - ./scripts:/app/scripts:ro
+      - ./tests:/app/tests:ro
       - ./artifacts:/seed-artifacts:ro
       - ./results/official_runs.json:/app/seed-results/official_runs.json:ro
       - ./results/runs:/app/seed-results/runs:ro

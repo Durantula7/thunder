@@ -22,13 +22,18 @@
 | 服务 | 镜像 | 作用 | 端口（默认） |
 |---|---|---|---|
 | `backend` | `thunder-backend:local`（Python 3.11 + FastAPI 依赖） | FastAPI ASGI 服务；启动时自动检测：存在 `/app/server/main.py` 则用 `server.main:app`（C 的 PDF 1.1.0 实现），否则用旧底座 `backend.app:app`（Mock 联调） | `${BACKEND_PORT:-8000}` → 8000 |
-| `frontend` | `thunder-frontend:local`（nginx 1.27） | 提供 `dashboard/` 静态页面；`/api/` 反向代理到 `backend:8000`，SSE 关闭缓冲并延长超时 | `${FRONTEND_PORT:-8080}` → 80 |
+| `frontend` | `thunder-frontend:local`（Node 22 构建阶段 + nginx 1.27 运行阶段） | 自动适配 A 的前端：`dashboard/` 无 `package.json` 时按静态站点发布；有 `package.json` 时执行 `npm ci/install + npm run build`，取 `dist/index.html`（Vite 默认）或 `build/index.html` 发布；`/api/` 反向代理到 `backend:8000`，SSE 关闭缓冲并延长超时 | `${FRONTEND_PORT:-8080}` → 80 |
 | `setup` | `thunder-data:local`（Python 3.11 + PyTorch CPU + B 依赖） | 一次性数据导入/可选训练容器，由 `setup.bat` 调用；不常驻 | 无 |
 
 - 顶层 Compose 项目名固定为 `thunder`；命名卷：`thunder_data`、`thunder_artifacts`、`thunder_figures`、`thunder_results_store`、`thunder_figures_store`。
-- `backend` 只读挂载代码（`backend/ src/ server/ pipeline/ scripts/ reports/`）与数据卷（`data:ro`、`artifacts:ro`）；`results/` 可写；`figures` 卷用于运行时图表。
+- `backend` 只读挂载代码（`backend/ src/ server/ realtime/ pipeline/ scripts/ tests/ reports/`）与数据卷（`data:ro`、`artifacts:ro`）；`results/` 可写；`figures` 卷用于运行时图表；LLM 环境变量（`PLANNER`、`LIGHTNING_AGENT_*`、`OPENAI_*`）从 `.env.docker`/宿主环境注入，不写入镜像。
 - `setup` 只读挂载代码、`/seed-artifacts`（宿主机 `artifacts/`）与 `/seed-results`（`results/official_runs.json`、`results/runs/`），可写 `data` / `artifacts` 卷；默认把 M1/M2 报告写进 `thunder_results_store`/`thunder_figures_store` 卷，**不弄脏 git 跟踪的 `results/`、`figures/`**；只有 `--train` 时才把宿主机 `results/`、`figures/` 额外挂进容器写回训练报告。原始 CSV 通过 `-v <data-dir>:/raw:ro` 临时只读挂载。
-- **当前仓库状态说明**：截至本分支，A 的正式 Vue 三屏与 C 的 `server/main.py`（PDF 1.1.0 接口）尚未合入；因此 `start.bat` 现在启动的是 **旧 Mock 后端 + 占位联调页**，但容器、数据卷、代理和脚本已经就绪。C 新增 `server/main.py` 后：若只新增代码文件（无新依赖），`start.bat restart backend` 会自动切换到 `server.main:app`；若新增依赖，执行 `start.bat rebuild backend`。A 把构建后的静态页放入 `dashboard/` 后，`start.bat restart frontend` 即可生效。若需要调整 `depends_on` 健康检查路径，按 C 实际 `/api/health` 保持。
+- **当前仓库状态说明**：截至本分支，A 的正式 Vue 三屏与 C 的 `server/main.py`（PDF 1.1.0 接口）尚未合入；因此 `start.bat` 现在启动的是 **旧 Mock 后端 + 占位联调页**。但容器已经按**全组最终形态**预留并覆盖三部分：A 的前端多阶段 Node 构建 + nginx、C 的后端 + realtime router + LLM 环境变量 + 测试依赖、B 的数据导入/训练容器与数据卷。
+- **全组合入后的切换方式**：
+  - A 把 Vue 3 + TypeScript 工程放入 `dashboard/`（含 `package.json`，`npm run build` 输出 `dist/index.html` 或 `build/index.html`）后，执行 `start.bat rebuild frontend`。修改源码后也需要重新 `rebuild frontend`（镜像已内置构建产物，不再 bind mount `dashboard/`）。
+  - C 新增 `server/main.py` 后：若只新增代码文件（无新依赖），`start.bat restart backend` 会自动切换到 `server.main:app`，并可直接 `import realtime.replay_gateway`（已挂载 `realtime/`）；若新增 Python 依赖，把依赖加入 `docker/backend/requirements.txt` 后执行 `start.bat rebuild backend`。
+  - B 新增数据/模型或重新训练：`setup.bat --train` 会在容器内完整运行 B 流水线并发布 `artifacts/<release>/`；仅导入数据/已有 artifacts 时执行 `setup.bat`。
+  - 切回旧 Mock 可清空 `.env.docker` 中 `APP_MODULE`（或设为 `backend.app:app`）；强制指定 C 入口可设 `APP_MODULE=server.main:app`。
 
 ## 3. 前置条件
 
@@ -125,11 +130,35 @@ start.bat help            :: 查看帮助
 | `Raw CSV directory not found` | 用 `--data-dir` 显式指定含 8 个 CSV 的目录 |
 | setup 提示缺少 `202606-v1` artifacts | 运行 `setup.bat --train` 训练，或把队友生成的 `artifacts/202606-v1/` 复制到本地后再 `setup.bat` |
 | 8080/8000 端口被占用 | 脚本会提示备用端口，例如 `setup.bat --backend-port 18000 --frontend-port 18080`，随后 `start.bat up`；或直接修改 `.env.docker` 后重跑 `start.bat up`（Compose 会自动重建端口） |
-| 前端页面是“底座联调检测页” | 当前只有 A 的占位页；A 交付 `dashboard/` 后 `start.bat restart frontend` |
+| 前端页面是“底座联调检测页” | 当前只有 A 的占位页；A 交付 `dashboard/` 后执行 `start.bat rebuild frontend` |
 | 后端接口仍为旧路由 | 当前容器自动加载旧 `backend.app:app`；C 合入 `server/main.py` 后 `start.bat restart backend`，依赖变化则 `start.bat rebuild backend` |
 | `start.bat reset` 误删数据卷 | 数据卷删除无法恢复；重新执行 `setup.bat` 导入 |
 
-## 8. 与 PDF 部署约定的对应
+## 8. 全组容器内测试命令（预留空间，A/C 合入后直接使用）
+
+容器入口支持参数透传：`docker compose run --rm backend <命令>` / `docker compose run --rm setup <命令>` 会直接执行命令，不再启动服务。
+
+```powershell
+# C / 旧底座：后端、路由、核心工具测试（镜像已含 pytest + httpx）
+docker compose --env-file .env.docker run --rm backend python -m pytest tests/test_backend_routes.py tests/test_core_utils.py -q
+# C 新增测试（约定命名如 tests/test_c_*.py 或 tests/test_server_*.py）
+docker compose --env-file .env.docker run --rm backend python -m pytest tests/test_server_*.py -q
+
+# B：数据/模型测试（data 镜像含 pytest/torch；/-v 挂载原始 CSV 可跑全部 11 项，不挂时 2 项 raw 依赖测试自动 skip）
+docker compose --env-file .env.docker run --rm setup python -m pytest tests/test_b_pipeline.py -q
+docker compose --env-file .env.docker run --rm -v "C:\path\to\02_原始数据:/raw:ro" setup python -m pytest tests/test_b_pipeline.py -q
+
+# 容器内调 B 全量训练（CPU）并发布
+setup.bat --data-dir "C:\path\to\02_原始数据" --train
+
+# A：若 dashboard/ 已有 package.json 与 test 脚本
+docker run --rm -v "${PWD}\dashboard:/app" -w /app node:22-alpine sh -c "npm ci; npm test"
+```
+
+- 前端构建与后端/智能体服务在 Compose 同一网络；A 的 `realtime/replay_gateway.py` 由 C 在 `server/main.py` 中挂载，nginx 已为 `/api/replay` SSE 配置长超时与关闭缓冲。
+- 如 C 需要额外的查询/报告持久化，可写入 `/app/results`（唯一可写代码相关挂载）；如需额外数据库/中间件，C 可在 compose 中新增 service 并保持 `setup.bat`/`start.bat` 的调用方式不变。
+
+## 9. 与 PDF 部署约定的对应
 
 - Python 3.11 容器（backend/data 均基于 `python:3.11-slim`）；
 - 代码、数据、artifacts 挂载为只读，运行期仅 `results/` 可写；

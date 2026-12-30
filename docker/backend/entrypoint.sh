@@ -3,6 +3,11 @@ set -eu
 
 cd /app
 
+# 允许通过 docker compose run --rm backend python -m pytest ... / sh 执行测试或诊断命令
+if [ "$#" -gt 0 ]; then
+  exec "$@"
+fi
+
 # 自动选择 ASGI 入口：优先 C 按 PDF 实现的 server.main:app，其次旧底座 backend.app:app
 if [ -n "${APP_MODULE:-}" ]; then
   MODULE="${APP_MODULE}"

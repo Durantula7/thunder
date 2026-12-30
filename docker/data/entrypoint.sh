@@ -3,6 +3,11 @@ set -eu
 
 cd /app
 
+# 允许通过 docker compose run --rm setup python -m pytest ... / sh 执行测试或诊断命令
+if [ "$#" -gt 0 ]; then
+  exec "$@"
+fi
+
 RAW_DIR="${THUNDER_RAW_DATA_DIR:-/raw}"
 RELEASE="${B_RELEASE_VERSION:-202606-v1}"
 TRAIN_FLAG="${TRAIN_IN_SETUP:-0}"
