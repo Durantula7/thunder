@@ -31,6 +31,29 @@ python scripts/b_publish_and_report.py --version 202606-v1
 python -m pytest tests -q
 ```
 
+## Docker 一键运行（`setup.bat` + `start.bat`）
+
+**本项目不使用 MySQL / PostgreSQL / Redis 等独立数据库**；数据存于 Parquet 文件、嵌入式 DuckDB 文件数据库（`thunder_data` 卷）与 `.npy/.npz/JSON` 产物（`thunder_artifacts` 卷）。详见 [docs/DOCKER.md](docs/DOCKER.md)。
+
+```bat
+:: 1. 首次：构建镜像 + 把原始 CSV 导入 Docker 卷（可加 --train 在容器内完整训练并发布）
+setup.bat --data-dir "C:\path\to\02_原始数据"
+
+:: 2. 启动/停止前后端容器
+start.bat                 :: 启动后端 + 前端（默认 http://127.0.0.1:8080 / http://127.0.0.1:8000）
+start.bat backend         :: 只启动后端
+start.bat frontend        :: 启动前端（含依赖 backend）
+start.bat stop            :: 停止前后端容器（保留数据卷）
+start.bat stop frontend   :: 只停止前端
+start.bat restart backend :: 重启后端
+start.bat status          :: 查看状态
+start.bat logs backend    :: 查看日志
+start.bat down            :: 删除容器（保留数据卷）
+start.bat reset --yes     :: 删除容器与数据卷（危险）
+```
+
+> 当前仓库只有旧 Mock 后端与占位页，容器已支持自动切换：C 合入 `server/main.py` 后 `start.bat restart backend` 自动改用 `server.main:app`；A 将静态页放入 `dashboard/` 后 `start.bat restart frontend` 即可。首次构建镜像需几分钟，需先启动 Docker Desktop。
+
 ## 旧底座 / Mock 联调（仍可用于回归，不代表 PDF 最终接口）
 
 ```powershell
@@ -46,6 +69,7 @@ uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
 
 ## 文档
 
+- [docs/DOCKER.md](docs/DOCKER.md) — Docker 容器、数据库说明、`setup.bat` / `start.bat` 用法与排错
 - [pipeline/README.md](pipeline/README.md) — B 流水线实现、口径、命令、产物与限制
 - [results/B_HANDOFF.md](results/B_HANDOFF.md) — B → C/A 交接摘要、指标、待接入项
 - [scripts/README.md](scripts/README.md) — 脚本索引（按 PDF 更新 B 脚本与 C 线路/A 界面归属）

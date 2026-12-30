@@ -1,0 +1,109 @@
+name: thunder
+
+services:
+  backend:
+    image: thunder-backend:local
+    build:
+      context: .
+      dockerfile: docker/backend/Dockerfile
+    environment:
+      PYTHONPATH: /app/src:/app
+      PYTHONUNBUFFERED: "1"
+      THUNDER_HOST: 0.0.0.0
+      THUNDER_PORT: "8000"
+      THUNDER_RAW_DATA_DIR: /app/data/raw
+      THUNDER_DATA_DIR: /app/data
+      THUNDER_ARTIFACTS_DIR: /app/artifacts
+      THUNDER_RESULTS_DIR: /app/results
+      THUNDER_FIGURES_DIR: /app/runtime_figures
+      THUNDER_PROVIDER_MODE: ${THUNDER_PROVIDER_MODE:-mock}
+      LIGHTNING_RELEASE: ${RELEASE_VERSION:-202606-v1}
+      APP_MODULE: ${APP_MODULE:-}
+      PLANNER: ${PLANNER:-rule}
+    volumes:
+      # 只读挂载代码与数据产物；仅 results 可写（PDF 第 11 页部署约定）
+      - ./backend:/app/backend:ro
+      - ./src:/app/src:ro
+      - ./server:/app/server:ro
+      - ./pipeline:/app/pipeline:ro
+      - ./scripts:/app/scripts:ro
+      - ./results:/app/results
+      - ./reports:/app/reports:ro
+      - data:/app/data:ro
+      - artifacts:/app/artifacts:ro
+      - figures:/app/runtime_figures
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 5s
+    restart: unless-stopped
+
+  frontend:
+    image: thunder-frontend:local
+    build:
+      context: .
+      dockerfile: docker/frontend/Dockerfile
+    volumes:
+      # A 的构建产物/静态页放在 dashboard/，容器直接只读提供；更新后 restart 即可
+      - ./dashboard:/usr/share/nginx/html:ro
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1/healthz | grep -q ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 3s
+    restart: unless-stopped
+
+  # 一次性数据导入/训练容器：由 setup.bat 调用，不作为常驻服务启动
+  setup:
+    image: thunder-data:local
+    build:
+      context: .
+      dockerfile: docker/data/Dockerfile
+    environment:
+      PYTHONUNBUFFERED: "1"
+      THUNDER_RAW_DATA_DIR: /raw
+      THUNDER_DATA_DIR: /app/data
+      THUNDER_ARTIFACTS_DIR: /app/artifacts
+      THUNDER_RESULTS_DIR: /app/results
+      THUNDER_FIGURES_DIR: /app/figures
+      B_RELEASE_VERSION: ${RELEASE_VERSION:-202606-v1}
+      TRAIN_IN_SETUP: ${TRAIN_IN_SETUP:-0}
+      B_TRAIN_STEPS: ${B_TRAIN_STEPS:-956}
+      TORCH_NUM_THREADS: ${TORCH_NUM_THREADS:-8}
+    volumes:
+      - ./pipeline:/app/pipeline:ro
+      - ./scripts:/app/scripts:ro
+      - ./artifacts:/seed-artifacts:ro
+      - ./results/official_runs.json:/app/seed-results/official_runs.json:ro
+      - ./results/runs:/app/seed-results/runs:ro
+      - data:/app/data
+      - artifacts:/app/artifacts
+      # 默认 setup 的报告写命名卷，避免弄脏 git 跟踪的 results/ 与 figures/；
+      # --train 时由 setup.ps1 额外挂载宿主机目录并覆盖 THUNDER_RESULTS_DIR/THUNDER_FIGURES_DIR
+      - results_store:/app/results
+      - figures_store:/app/figures
+    # /raw 由 setup.bat 通过 -v <data-dir>:/raw:ro 临时挂载，不把原始 CSV 写进镜像
+    restart: "no"
+
+volumes:
+  data:
+  artifacts:
+  figures:
+  results_store:
+  figures_store:

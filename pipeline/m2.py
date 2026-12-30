@@ -191,7 +191,13 @@ LIMIT 100;
 -- 5) 按 15 min 帧聚合
 SELECT * FROM events_by_frame WHERE frame_idx = 1395;
 """
-    (sql_dir / "duckdb_queries.sql").write_text(sql_text, encoding="utf-8")
+    sql_path = sql_dir / "duckdb_queries.sql"
+    if not sql_path.exists():
+        try:
+            sql_path.write_text(sql_text, encoding="utf-8")
+        except OSError:
+            # 代码目录在容器中只读挂载；仓库已随代码提供该 SQL 模板，运行期无需重写
+            pass
     return db_path
 
 
