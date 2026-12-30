@@ -1,0 +1,118 @@
+{
+  "version": "202606-v1",
+  "published_at": "2026-12-30T14:10:31+08:00",
+  "artifact_dir": "C:\\school\\lightening\\thunder\\artifacts\\202606-v1",
+  "manifest": "C:\\school\\lightening\\thunder\\artifacts\\202606-v1\\manifest.json",
+  "entries": 87,
+  "official_meta": {
+    "h1x24": {
+      "model_version": "h1x24-baseline-seed42-compact_cpu",
+      "run_id": "h1x24__baseline__seed42",
+      "calibration_methods": [
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic"
+      ],
+      "thresholds": [
+        0.022419,
+        0.024756,
+        0.026316,
+        0.020611,
+        0.019177,
+        0.016427,
+        0.012222,
+        0.010375,
+        0.009896,
+        0.009585,
+        0.009081,
+        0.008593,
+        0.008278,
+        0.009333,
+        0.008119,
+        0.008288,
+        0.007727,
+        0.00876,
+        0.008025,
+        0.008181,
+        0.009289,
+        0.010198,
+        0.011799,
+        0.01336
+      ],
+      "raw_probs_path": "C:\\school\\lightening\\thunder\\data\\processed\\runs\\h1x24__baseline__seed42\\raw_probs.npy",
+      "model_archive": "models/h1x24/"
+    },
+    "h3x8": {
+      "model_version": "h3x8-baseline-seed42-compact_cpu",
+      "run_id": "h3x8__baseline__seed42",
+      "calibration_methods": [
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic",
+        "isotonic"
+      ],
+      "thresholds": [
+        0.05203,
+        0.046448,
+        0.033954,
+        0.027823,
+        0.030047,
+        0.028795,
+        0.028326,
+        0.031976
+      ],
+      "raw_probs_path": "C:\\school\\lightening\\thunder\\data\\processed\\runs\\h3x8__baseline__seed42\\raw_probs.npy",
+      "model_archive": "models/h3x8/"
+    },
+    "near": {
+      "model_version": "near-baseline-seed42-compact_cpu",
+      "run_id": "near__baseline__seed42",
+      "calibration_methods": [
+        "isotonic",
+        "isotonic"
+      ],
+      "thresholds": [
+        0.045365,
+        0.049916
+      ],
+      "raw_probs_path": "C:\\school\\lightening\\thunder\\data\\processed\\runs\\near__baseline__seed42\\raw_probs.npy",
+      "model_archive": "models/near/"
+    }
+  },
+  "artifact_validation": {
+    "validated_at": "2026-12-30T14:10:31+08:00",
+    "root": "C:\\school\\lightening\\thunder\\artifacts\\.staging\\202606-v1",
+    "version": "202606-v1",
+    "entries": 87,
+    "checked_npy_files": 174,
+    "deep_checked_first_last_day": true,
+    "ok": true,
+    "errors": [],
+    "total_errors": 0
+  }
+}

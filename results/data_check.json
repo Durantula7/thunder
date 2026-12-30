@@ -1,0 +1,282 @@
+{
+  "generated_at": "2026-12-30T13:47:21+08:00",
+  "scope": "本地校验：原始数据包无官方哈希/脚本/NPZ/split，由 B 自建基线；所有结论仅覆盖本机数据副本。",
+  "raw_dir": "C:\\school\\lightening\\能源信息系统设计综合实践\\02_原始数据",
+  "environment": {
+    "python": "3.13.3",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "pandas": "3.0.3",
+    "numpy": "2.4.6",
+    "torch": "2.12.1+cpu"
+  },
+  "passed": true,
+  "checks": [
+    {
+      "name": "rows:lightning_points_202606.csv",
+      "ok": true,
+      "detail": "378741 (期望 378741)"
+    },
+    {
+      "name": "rows:weather_1h_2km.csv",
+      "ok": true,
+      "detail": "1416960 (期望 1416960)"
+    },
+    {
+      "name": "rows:grid_2km.csv",
+      "ok": true,
+      "detail": "4615 (期望 4615)"
+    },
+    {
+      "name": "rows:faults.csv",
+      "ok": true,
+      "detail": "23 (期望 23)"
+    },
+    {
+      "name": "rows:lines.csv",
+      "ok": true,
+      "detail": "10 (期望 10)"
+    },
+    {
+      "name": "rows:towers.csv",
+      "ok": true,
+      "detail": "2272 (期望 2272)"
+    },
+    {
+      "name": "rows:measures_library.csv",
+      "ok": true,
+      "detail": "18 (期望 18)"
+    },
+    {
+      "name": "rows:regulations_index.csv",
+      "ok": true,
+      "detail": "8 (期望 8)"
+    },
+    {
+      "name": "grid:shape",
+      "ok": true,
+      "detail": "4615 行"
+    },
+    {
+      "name": "grid:cell_id",
+      "ok": true,
+      "detail": "cell_id = row*71+col，row 0..64，col 0..70"
+    },
+    {
+      "name": "lines:count",
+      "ok": true,
+      "detail": "10 条"
+    },
+    {
+      "name": "towers:count_unique",
+      "ok": true,
+      "detail": "2272 基"
+    },
+    {
+      "name": "towers:cell_id_and_in_grid",
+      "ok": true,
+      "detail": "全部在格内且 cell_id 公式一致"
+    },
+    {
+      "name": "towers:per_line_match",
+      "ok": true,
+      "detail": {
+        "FDR-01": 244,
+        "FDR-02": 323,
+        "FDR-03": 455,
+        "FDR-04": 296,
+        "FDR-05": 295,
+        "FDR-06": 268,
+        "FDR-07": 65,
+        "FDR-08": 39,
+        "FDR-09": 58,
+        "FDR-10": 229
+      }
+    },
+    {
+      "name": "towers:unique_cells",
+      "ok": true,
+      "detail": {
+        "unique_cells": 41,
+        "max_per_cell": 162
+      }
+    },
+    {
+      "name": "towers:line_fk",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "faults:count_fk",
+      "ok": true,
+      "detail": "23 条"
+    },
+    {
+      "name": "faults:history_match",
+      "ok": true,
+      "detail": {
+        "FDR-01": 2,
+        "FDR-02": 2,
+        "FDR-03": 2,
+        "FDR-04": 3,
+        "FDR-05": 2,
+        "FDR-06": 2,
+        "FDR-07": 3,
+        "FDR-08": 2,
+        "FDR-09": 3,
+        "FDR-10": 2
+      }
+    },
+    {
+      "name": "measures:count",
+      "ok": true,
+      "detail": 18
+    },
+    {
+      "name": "regulations:count",
+      "ok": true,
+      "detail": 8
+    },
+    {
+      "name": "lightning:total",
+      "ok": true,
+      "detail": 378741
+    },
+    {
+      "name": "lightning:in_grid",
+      "ok": true,
+      "detail": 372914
+    },
+    {
+      "name": "lightning:in_grid_rate",
+      "ok": true,
+      "detail": 0.984615
+    },
+    {
+      "name": "lightning:cell_id_formula",
+      "ok": true,
+      "detail": "全部行 cell_id 公式一致"
+    },
+    {
+      "name": "lightning:current_finite",
+      "ok": true,
+      "detail": "无 NaN/Inf"
+    },
+    {
+      "name": "lightning:time_range",
+      "ok": true,
+      "detail": "2026-06-01 00:01:38.491000 ~ 2026-06-30 23:59:47.706000"
+    },
+    {
+      "name": "lightning:jun15_in_grid",
+      "ok": true,
+      "detail": 12076
+    },
+    {
+      "name": "weather:rows",
+      "ok": true,
+      "detail": 1416960
+    },
+    {
+      "name": "weather:missing_fraction",
+      "ok": true,
+      "detail": 0.573564
+    },
+    {
+      "name": "weather:observed_cells",
+      "ok": true,
+      "detail": 1968
+    },
+    {
+      "name": "weather:time_range",
+      "ok": true,
+      "detail": "整点范围 00..23"
+    },
+    {
+      "name": "grid_field:shape_and_total",
+      "ok": true,
+      "detail": {
+        "shape": [
+          2880,
+          65,
+          71
+        ],
+        "total": 372914,
+        "max_abs_max": 315.6000061035156
+      }
+    },
+    {
+      "name": "split:pdf_provisional",
+      "ok": true,
+      "detail": {
+        "train": 1911,
+        "val": 334,
+        "test": 349,
+        "purged": 190,
+        "used": 2594
+      }
+    }
+  ],
+  "hash_manifest": {
+    "created_at": "2026-12-30T13:47:09+08:00",
+    "note": "原始数据包未附官方 SHA256SUMS / manifest；本清单为 B 本地校验基线，不冒充官方哈希。",
+    "raw_dir": "C:\\school\\lightening\\能源信息系统设计综合实践\\02_原始数据",
+    "files": [
+      {
+        "name": "lightning_points_202606.csv",
+        "path": "C:\\school\\lightening\\能源信息系统设计综合实践\\02_原始数据\\lightning_points_202606.csv",
+        "size_bytes": 37866030,
+        "rows": 378741,
+        "sha256": "ea22e9a145d85316b7d12692b74b370f084ec8649d41e92d73d7f0f73e9c4940"
+      },
+      {
+        "name": "weather_1h_2km.csv",
+        "path": "C:\\school\\lightening\\能源信息系统设计综合实践\\02_原始数据\\weather_1h_2km.csv",
+        "size_bytes": 84338489,
+        "rows": 1416960,
+        "sha256": "a06ed1fda35c85fe801618bbf37e2907d7c626f5756f918b21ce1aad4f5ddc54"
+      },
+      {
+        "name": "grid_2km.csv",
+        "path": "C:\\school\\lightening\\能源信息系统设计综合实践\\02_原始数据\\grid_2km.csv",
+        "size_bytes": 382070,
+        "rows": 4615,
+        "sha256": "a39f50e2144284173a3958952766cb4f0d8260712223a98f86154f0d060c5d5d"
+      },
+      {
+        "name": "faults.csv",
+        "path": "C:\\school\\lightening\\能源信息系统设计综合实践\\02_原始数据\\faults.csv",
+        "size_bytes": 3801,
+        "rows": 23,
+        "sha256": "27de9ca36be21d1cdc2507c5960e33fe6478690db89f3301dda3bf99a1d3671a"
+      },
+      {
+        "name": "lines.csv",
+        "path": "C:\\school\\lightening\\能源信息系统设计综合实践\\02_原始数据\\lines.csv",
+        "size_bytes": 1242,
+        "rows": 10,
+        "sha256": "60687ed6a4d5d9b7fd5bb47bd8eccc45ada58e1ea3f7ecb41f46cc913c2daa82"
+      },
+      {
+        "name": "towers.csv",
+        "path": "C:\\school\\lightening\\能源信息系统设计综合实践\\02_原始数据\\towers.csv",
+        "size_bytes": 295308,
+        "rows": 2272,
+        "sha256": "18921bd2ba6f5687bc841555d6038ce67e273a52af15f07ae3d6d010fd8ddf69"
+      },
+      {
+        "name": "measures_library.csv",
+        "path": "C:\\school\\lightening\\能源信息系统设计综合实践\\02_原始数据\\measures_library.csv",
+        "size_bytes": 3026,
+        "rows": 18,
+        "sha256": "92cbc334d4935b73e52b586afa2a7813000b0a61f5fcf8add02744fc5bb266a1"
+      },
+      {
+        "name": "regulations_index.csv",
+        "path": "C:\\school\\lightening\\能源信息系统设计综合实践\\02_原始数据\\regulations_index.csv",
+        "size_bytes": 1292,
+        "rows": 8,
+        "sha256": "4ba81b526b368fe8e7e8a2db607805ff0637587c3ed69899fcd9e1eeca00c2d9"
+      }
+    ]
+  }
+}

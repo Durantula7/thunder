@@ -1,0 +1,40 @@
+{
+  "generated_at": "2026-12-30T13:47:22+08:00",
+  "note": "同一批入格落雷事件按 5/15/30 分钟帧聚合；1h/3h 正例率按该粒度全部可用起点、全网格计算。",
+  "5min": {
+    "frame_count": 8640,
+    "frames_per_hour": 12,
+    "nonempty_frames": 5315,
+    "nonempty_fraction": 0.615162,
+    "mean_strokes_per_frame": 43.161,
+    "mean_strokes_per_nonempty_frame": 70.163,
+    "max_strokes_in_frame": 4078,
+    "mean_active_cells_per_frame": 17.38,
+    "1h_positive_rate_pct": 2.0059,
+    "3h_positive_rate_pct": 4.2152
+  },
+  "15min": {
+    "frame_count": 2880,
+    "frames_per_hour": 4,
+    "nonempty_frames": 2340,
+    "nonempty_fraction": 0.8125,
+    "mean_strokes_per_frame": 129.484,
+    "mean_strokes_per_nonempty_frame": 159.365,
+    "max_strokes_in_frame": 11771,
+    "mean_active_cells_per_frame": 36.878,
+    "1h_positive_rate_pct": 2.0064,
+    "3h_positive_rate_pct": 4.216
+  },
+  "30min": {
+    "frame_count": 1440,
+    "frames_per_hour": 2,
+    "nonempty_frames": 1307,
+    "nonempty_fraction": 0.907639,
+    "mean_strokes_per_frame": 258.968,
+    "mean_strokes_per_nonempty_frame": 285.321,
+    "max_strokes_in_frame": 22077,
+    "mean_active_cells_per_frame": 58.465,
+    "1h_positive_rate_pct": 2.0072,
+    "3h_positive_rate_pct": 4.2171
+  }
+}

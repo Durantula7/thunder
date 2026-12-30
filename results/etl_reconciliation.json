@@ -1,0 +1,21 @@
+{
+  "generated_at": "2026-12-30T13:47:36+08:00",
+  "version": "202606-v0-data",
+  "csv_total_rows": 378741,
+  "parquet_total_rows": 378741,
+  "parquet_dates": 30,
+  "duckdb_total_rows": 378741,
+  "duckdb_in_grid": 372914,
+  "duckdb_out_grid": 5827,
+  "duckdb_distinct_event_ids": 378741,
+  "event_id_unique": true,
+  "counts_total_ref": 372914,
+  "counts_total_duckdb": 372914,
+  "counts_equal_all_frames_cells": true,
+  "max_abs_equal_all_frames_cells": true,
+  "max_abs_max_error": 0.0,
+  "duckdb_repeat_aggregation_equal": true,
+  "duckdb_agg_rows": 106210,
+  "warehouse_duckdb": "C:\\school\\lightening\\thunder\\data\\warehouse\\thunder.duckdb",
+  "all_ok": true
+}

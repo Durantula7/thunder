@@ -1,13 +1,24 @@
-# `scripts/` 任务书可执行脚本目录索引
+# `scripts/` 可执行脚本索引（以 PDF 三人分工为准）
 
-本目录用于存放各模块按任务书路径约定提交的可运行脚本（内部实现方式完全由负责人自主设计）：
+> 本表按《雷电风险预测与智能研判_三人开发指南》更新：A=前端与回放；B=数据与模型（M1 / M2 汇总 / M3）；C=后端、线路风险与智能体（M4 线路计算 / M6 / 集成）。
+> 旧的“A=M1+M4、B=M2+M5、C=M3+M6”分工已废弃；未在本表列出的 A/C 脚本仍由各自负责人按 PDF 落地。
 
-| 脚本路径 | 对应模块 | 负责人 | 职责说明 |
-|---|---|---|---|
-| `scripts/01_data_check.py` | M1 | A | 8 个原始 CSV 完整性校验、SHA256/manifest 基线、15 min 格点场重建与对账 |
-| `scripts/etl_parquet_duckdb.py` | M2 | B | Parquet 分区入仓、查询视图、复算对账、性能对比、10×/50× 压测、微批模拟与质量门 |
-| `scripts/02_train_model.py` | M3 | C | 三条产品线（1h×24 / 3h×8 / 1h&3h）标签重建、训练、验证选阈值与校准、导出 `data/predictions/` |
-| `scripts/03_train_experiment.py` | M3 | C | 受控单变量消融实验与可选深度学习扩展对照 |
-| `scripts/04_line_risk.py` | M4 | A | 线路/杆塔风险聚合（可复用 `thunder.risk_rules`）、敏感性分析、命中率诊断与简报 |
-| `scripts/agent_tools.py` | M6 | C | 7 个受控纯 Python 工具封装与 `ToolInputError` 护栏 |
-| `scripts/lightning_agent.py` | M6 | C | 雷电智能体编排、规划器、CLI 入口与评测脚本 |
+| 脚本路径 | 对应模块 | 负责人 | 状态 | 职责说明 |
+|---|---|---|---|---|
+| `scripts/01_data_check.py` | M1 | **B** | 已实现 | 8 个 CSV 哈希/字段/规模校验、格点场重建、数据审计、4 张 EDA 图、5/15/30 min 对比 |
+| `scripts/etl_parquet_duckdb.py` | M2 | **B** | 已实现 | 30 个日期分区 + 7 表 Parquet、DuckDB 视图、逐帧逐格对账、质量门/血缘；汇总 A/C 交接 |
+| `scripts/02_train_model.py` | M3 | **B** | 已实现 | 三产品 official 基线（Swin-V2 风格 + 局部 MoE）训练、val 校准/阈值、冻结 test、全量推理与发布 |
+| `scripts/03_train_experiment.py` | M3 | **B** | 已实现 | `near` 去 MoE / Focal 单变量对照、双种子复验，更新消融报告/指标/图件 |
+| `scripts/b_publish_and_report.py` | M1–M3 | **B** | 已实现 | 校验 official runs，生成 M3 报告，原子发布 `artifacts/<version>/`，刷新 M2 汇总报告 |
+| `scripts/04_line_risk.py` | M4 线路计算 | C | 待 C 实现 | 官方风险分、逐塔依据、敏感性与红橙命中诊断（A 只负责 M4 界面） |
+| `scripts/agent_tools.py` | M6 | C | 待 C 实现 | 7 个受控纯 Python 工具封装与 `ToolInputError` 护栏 |
+| `scripts/lightning_agent.py` | M6 | C | 待 C 实现 | LangGraph 主子图、规划器、会话/报告与评测入口 |
+
+```powershell
+# B 一键复现
+python scripts/01_data_check.py
+python scripts/etl_parquet_duckdb.py
+python scripts/02_train_model.py
+python scripts/03_train_experiment.py
+python scripts/b_publish_and_report.py --version 202606-v1
+```

@@ -1,0 +1,747 @@
+{
+  "run_id": "near__no_moe__seed42",
+  "product": "near",
+  "variant": "no_moe",
+  "changed_variable": "去掉局部 MoE（FFN 改 dense）",
+  "seed": 42,
+  "official": false,
+  "model_version": "near-no_moe-seed42-compact_cpu",
+  "model_preset": "compact_cpu",
+  "model_config": {
+    "name": "compact_cpu_no_moe",
+    "in_channels": 24,
+    "time_steps": 24,
+    "pad_to": 72,
+    "stem_stride": 4,
+    "stem_channels": 16,
+    "embed_dim": 48,
+    "depths": [
+      2,
+      2
+    ],
+    "windows": [
+      6,
+      3
+    ],
+    "num_heads": [
+      4,
+      4
+    ],
+    "mlp_ratio": 2.0,
+    "use_moe": false,
+    "num_experts": 4,
+    "moe_top_k": 2,
+    "moe_alpha": 0.01,
+    "moe_blocks": [
+      [
+        1
+      ],
+      [
+        1
+      ]
+    ],
+    "dropout": 0.0,
+    "decoder_channels": 48,
+    "use_cosine_attention": true
+  },
+  "parameter_count": 283854,
+  "moe_layer_count": 0,
+  "batch_size": 2,
+  "learning_rate": 0.001,
+  "weight_decay": 0.01,
+  "moe_aux_weight": 0.0,
+  "focal_gamma": null,
+  "focal_alpha": null,
+  "train_seconds": 70.677,
+  "inference_ms_per_frame": 19.339,
+  "steps": 956,
+  "steps_per_epoch": 956,
+  "history": [
+    {
+      "epoch": 1,
+      "steps": 956,
+      "loss_mean": 0.107369,
+      "bce_mean": 0.107369,
+      "aux_mean": 0.0,
+      "lr_end": 5e-05,
+      "elapsed_sec": 70.677
+    }
+  ],
+  "thresholds": [
+    0.047009,
+    0.051562
+  ],
+  "calibration_methods": [
+    "isotonic",
+    "isotonic"
+  ],
+  "calibration_comparison": {
+    "fit_split": "val",
+    "fit_frames": 334,
+    "comparison_metric": "val Brier (primary), val ECE (secondary), method name (tie)",
+    "subsample_max_samples": 300000,
+    "heads": [
+      {
+        "head": 0,
+        "head_name": "h0_0_1h",
+        "val_positive_rate": 0.003699,
+        "platt": {
+          "brier": 0.003682,
+          "ece": 0.000499
+        },
+        "isotonic": {
+          "brier": 0.003633,
+          "ece": 0.000273
+        },
+        "selected": "isotonic",
+        "threshold": 0.047009,
+        "threshold_selection": {
+          "selection_metric": "csi_val",
+          "val_metrics": {
+            "tp": 571,
+            "fp": 7012,
+            "fn": 5131,
+            "tn": 1528696,
+            "pod": 0.10014,
+            "far": 0.9247,
+            "csi": 0.044911,
+            "hss": 0.082085,
+            "precision": 0.0753
+          },
+          "candidates_scanned": 106,
+          "tie_break": "CSI desc, HSS desc, |thr-0.5| asc, thr asc"
+        }
+      },
+      {
+        "head": 1,
+        "head_name": "h1_0_3h",
+        "val_positive_rate": 0.010645,
+        "platt": {
+          "brier": 0.010498,
+          "ece": 0.002053
+        },
+        "isotonic": {
+          "brier": 0.010235,
+          "ece": 8.8e-05
+        },
+        "selected": "isotonic",
+        "threshold": 0.051562,
+        "threshold_selection": {
+          "selection_metric": "csi_val",
+          "val_metrics": {
+            "tp": 6031,
+            "fp": 98223,
+            "fn": 10378,
+            "tn": 1426778,
+            "pod": 0.367542,
+            "far": 0.942151,
+            "csi": 0.052612,
+            "hss": 0.083097,
+            "precision": 0.057849
+          },
+          "candidates_scanned": 263,
+          "tie_break": "CSI desc, HSS desc, |thr-0.5| asc, thr asc"
+        }
+      }
+    ]
+  },
+  "val_macro": {
+    "csi": 0.048497,
+    "pod": 0.224721,
+    "far": 0.92691,
+    "hss": 0.082411,
+    "precision": 0.07309,
+    "pr_auc": 0.040689,
+    "brier": 0.006934,
+    "ece": 0.00018
+  },
+  "test_macro": {
+    "csi": 0.196024,
+    "pod": 0.775389,
+    "far": 0.790983,
+    "hss": 0.295462,
+    "precision": 0.209017,
+    "pr_auc": 0.319666,
+    "brier": 0.024014,
+    "ece": 0.012316
+  },
+  "train_macro": null,
+  "metrics": [
+    {
+      "product": "near",
+      "head": 0,
+      "head_name": "h0_0_1h",
+      "model_version": "near-no_moe-seed42-compact_cpu",
+      "split": "val",
+      "split_id": "near-val-near-no_moe-seed42-compact_cpu",
+      "threshold": 0.047009,
+      "domain": "all_4615",
+      "samples": 1541410,
+      "tp": 467,
+      "fp": 4820,
+      "fn": 5235,
+      "tn": 1530888,
+      "csi": 0.044383,
+      "pod": 0.081901,
+      "far": 0.91167,
+      "hss": 0.081725,
+      "precision": 0.08833,
+      "pr_auc": 0.027399049339319137,
+      "brier": 0.003633,
+      "ece": 0.000273,
+      "calibration": "isotonic",
+      "positive_rate": 0.003699,
+      "mean_prob": 0.003606,
+      "reliability_bins": [
+        {
+          "lo": 0.0,
+          "hi": 0.06666666666666667,
+          "count": 1536125,
+          "confidence": 0.003232,
+          "accuracy": 0.003408
+        },
+        {
+          "lo": 0.06666666666666667,
+          "hi": 0.13333333333333333,
+          "count": 5096,
+          "confidence": 0.106229,
+          "accuracy": 0.079082
+        },
+        {
+          "lo": 0.13333333333333333,
+          "hi": 0.2,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.2,
+          "hi": 0.26666666666666666,
+          "count": 136,
+          "confidence": 0.242866,
+          "accuracy": 0.308824
+        },
+        {
+          "lo": 0.26666666666666666,
+          "hi": 0.3333333333333333,
+          "count": 2,
+          "confidence": 0.27459,
+          "accuracy": 0.5
+        },
+        {
+          "lo": 0.3333333333333333,
+          "hi": 0.4,
+          "count": 51,
+          "confidence": 0.374726,
+          "accuracy": 0.411765
+        },
+        {
+          "lo": 0.4,
+          "hi": 0.4666666666666667,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.4666666666666667,
+          "hi": 0.5333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.5333333333333333,
+          "hi": 0.6,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.6,
+          "hi": 0.6666666666666666,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.6666666666666666,
+          "hi": 0.7333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.7333333333333333,
+          "hi": 0.8,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8,
+          "hi": 0.8666666666666667,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8666666666666667,
+          "hi": 0.9333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.9333333333333333,
+          "hi": 1.0,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        }
+      ],
+      "raw_metrics": {
+        "threshold": 0.047009,
+        "csi": 0.045012,
+        "pod": 0.098036,
+        "far": 0.923172,
+        "hss": 0.082339,
+        "pr_auc": 0.03117918739289825,
+        "brier": 0.003714,
+        "ece": 0.002552
+      }
+    },
+    {
+      "product": "near",
+      "head": 1,
+      "head_name": "h1_0_3h",
+      "model_version": "near-no_moe-seed42-compact_cpu",
+      "split": "val",
+      "split_id": "near-val-near-no_moe-seed42-compact_cpu",
+      "threshold": 0.051562,
+      "domain": "all_4615",
+      "samples": 1541410,
+      "tp": 6031,
+      "fp": 98223,
+      "fn": 10378,
+      "tn": 1426778,
+      "csi": 0.052612,
+      "pod": 0.367542,
+      "far": 0.942151,
+      "hss": 0.083097,
+      "precision": 0.057849,
+      "pr_auc": 0.05397954207060324,
+      "brier": 0.010235,
+      "ece": 8.8e-05,
+      "calibration": "isotonic",
+      "positive_rate": 0.010645,
+      "mean_prob": 0.010652,
+      "reliability_bins": [
+        {
+          "lo": 0.0,
+          "hi": 0.06666666666666667,
+          "count": 1527357,
+          "confidence": 0.009875,
+          "accuracy": 0.009913
+        },
+        {
+          "lo": 0.06666666666666667,
+          "hi": 0.13333333333333333,
+          "count": 13822,
+          "confidence": 0.091256,
+          "accuracy": 0.086167
+        },
+        {
+          "lo": 0.13333333333333333,
+          "hi": 0.2,
+          "count": 2,
+          "confidence": 0.157895,
+          "accuracy": 0.5
+        },
+        {
+          "lo": 0.2,
+          "hi": 0.26666666666666666,
+          "count": 2,
+          "confidence": 0.214975,
+          "accuracy": 0.5
+        },
+        {
+          "lo": 0.26666666666666666,
+          "hi": 0.3333333333333333,
+          "count": 215,
+          "confidence": 0.315575,
+          "accuracy": 0.311628
+        },
+        {
+          "lo": 0.3333333333333333,
+          "hi": 0.4,
+          "count": 2,
+          "confidence": 0.363385,
+          "accuracy": 0.5
+        },
+        {
+          "lo": 0.4,
+          "hi": 0.4666666666666667,
+          "count": 2,
+          "confidence": 0.402183,
+          "accuracy": 1.0
+        },
+        {
+          "lo": 0.4666666666666667,
+          "hi": 0.5333333333333333,
+          "count": 2,
+          "confidence": 0.5,
+          "accuracy": 0.5
+        },
+        {
+          "lo": 0.5333333333333333,
+          "hi": 0.6,
+          "count": 1,
+          "confidence": 0.547266,
+          "accuracy": 1.0
+        },
+        {
+          "lo": 0.6,
+          "hi": 0.6666666666666666,
+          "count": 1,
+          "confidence": 0.666347,
+          "accuracy": 0.0
+        },
+        {
+          "lo": 0.6666666666666666,
+          "hi": 0.7333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.7333333333333333,
+          "hi": 0.8,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8,
+          "hi": 0.8666666666666667,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8666666666666667,
+          "hi": 0.9333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.9333333333333333,
+          "hi": 1.0,
+          "count": 4,
+          "confidence": 1.0,
+          "accuracy": 0.75
+        }
+      ],
+      "raw_metrics": {
+        "threshold": 0.051562,
+        "csi": 0.050141,
+        "pod": 0.207508,
+        "far": 0.937983,
+        "hss": 0.080421,
+        "pr_auc": 0.05665947626619232,
+        "brier": 0.010602,
+        "ece": 0.00444
+      }
+    },
+    {
+      "product": "near",
+      "head": 0,
+      "head_name": "h0_0_1h",
+      "model_version": "near-no_moe-seed42-compact_cpu",
+      "split": "test",
+      "split_id": "near-test-near-no_moe-seed42-compact_cpu",
+      "threshold": 0.047009,
+      "domain": "all_4615",
+      "samples": 1610635,
+      "tp": 18414,
+      "fp": 66859,
+      "fn": 8887,
+      "tn": 1516475,
+      "csi": 0.195561,
+      "pod": 0.674481,
+      "far": 0.784058,
+      "hss": 0.309411,
+      "precision": 0.215942,
+      "pr_auc": 0.28007053454108344,
+      "brier": 0.014139,
+      "ece": 0.005148,
+      "calibration": "isotonic",
+      "positive_rate": 0.01695,
+      "mean_prob": 0.011803,
+      "reliability_bins": [
+        {
+          "lo": 0.0,
+          "hi": 0.06666666666666667,
+          "count": 1525394,
+          "confidence": 0.005239,
+          "accuracy": 0.005827
+        },
+        {
+          "lo": 0.06666666666666667,
+          "hi": 0.13333333333333333,
+          "count": 76055,
+          "confidence": 0.108525,
+          "accuracy": 0.182434
+        },
+        {
+          "lo": 0.13333333333333333,
+          "hi": 0.2,
+          "count": 100,
+          "confidence": 0.165762,
+          "accuracy": 0.33
+        },
+        {
+          "lo": 0.2,
+          "hi": 0.26666666666666666,
+          "count": 4839,
+          "confidence": 0.241096,
+          "accuracy": 0.376317
+        },
+        {
+          "lo": 0.26666666666666666,
+          "hi": 0.3333333333333333,
+          "count": 125,
+          "confidence": 0.299895,
+          "accuracy": 0.52
+        },
+        {
+          "lo": 0.3333333333333333,
+          "hi": 0.4,
+          "count": 4122,
+          "confidence": 0.374536,
+          "accuracy": 0.635129
+        },
+        {
+          "lo": 0.4,
+          "hi": 0.4666666666666667,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.4666666666666667,
+          "hi": 0.5333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.5333333333333333,
+          "hi": 0.6,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.6,
+          "hi": 0.6666666666666666,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.6666666666666666,
+          "hi": 0.7333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.7333333333333333,
+          "hi": 0.8,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8,
+          "hi": 0.8666666666666667,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8666666666666667,
+          "hi": 0.9333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.9333333333333333,
+          "hi": 1.0,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        }
+      ],
+      "raw_metrics": {
+        "threshold": 0.047009,
+        "csi": 0.170113,
+        "pod": 0.743746,
+        "far": 0.819296,
+        "hss": 0.270877,
+        "pr_auc": 0.32457945269064203,
+        "brier": 0.013736,
+        "ece": 0.004495
+      }
+    },
+    {
+      "product": "near",
+      "head": 1,
+      "head_name": "h1_0_3h",
+      "model_version": "near-no_moe-seed42-compact_cpu",
+      "split": "test",
+      "split_id": "near-test-near-no_moe-seed42-compact_cpu",
+      "threshold": 0.051562,
+      "domain": "all_4615",
+      "samples": 1610635,
+      "tp": 56721,
+      "fp": 223948,
+      "fn": 8007,
+      "tn": 1321959,
+      "csi": 0.196487,
+      "pod": 0.876298,
+      "far": 0.797908,
+      "hss": 0.281513,
+      "precision": 0.202092,
+      "pr_auc": 0.35926122870240756,
+      "brier": 0.033888,
+      "ece": 0.019485,
+      "calibration": "isotonic",
+      "positive_rate": 0.040188,
+      "mean_prob": 0.02073,
+      "reliability_bins": [
+        {
+          "lo": 0.0,
+          "hi": 0.06666666666666667,
+          "count": 1471824,
+          "confidence": 0.012278,
+          "accuracy": 0.014495
+        },
+        {
+          "lo": 0.06666666666666667,
+          "hi": 0.13333333333333333,
+          "count": 132086,
+          "confidence": 0.096367,
+          "accuracy": 0.294944
+        },
+        {
+          "lo": 0.13333333333333333,
+          "hi": 0.2,
+          "count": 51,
+          "confidence": 0.167686,
+          "accuracy": 0.431373
+        },
+        {
+          "lo": 0.2,
+          "hi": 0.26666666666666666,
+          "count": 46,
+          "confidence": 0.234048,
+          "accuracy": 0.5
+        },
+        {
+          "lo": 0.26666666666666666,
+          "hi": 0.3333333333333333,
+          "count": 5185,
+          "confidence": 0.316262,
+          "accuracy": 0.608293
+        },
+        {
+          "lo": 0.3333333333333333,
+          "hi": 0.4,
+          "count": 267,
+          "confidence": 0.365459,
+          "accuracy": 0.76779
+        },
+        {
+          "lo": 0.4,
+          "hi": 0.4666666666666667,
+          "count": 252,
+          "confidence": 0.430524,
+          "accuracy": 0.809524
+        },
+        {
+          "lo": 0.4666666666666667,
+          "hi": 0.5333333333333333,
+          "count": 221,
+          "confidence": 0.491505,
+          "accuracy": 0.855204
+        },
+        {
+          "lo": 0.5333333333333333,
+          "hi": 0.6,
+          "count": 62,
+          "confidence": 0.562287,
+          "accuracy": 0.870968
+        },
+        {
+          "lo": 0.6,
+          "hi": 0.6666666666666666,
+          "count": 60,
+          "confidence": 0.633678,
+          "accuracy": 0.8
+        },
+        {
+          "lo": 0.6666666666666666,
+          "hi": 0.7333333333333333,
+          "count": 47,
+          "confidence": 0.700674,
+          "accuracy": 0.893617
+        },
+        {
+          "lo": 0.7333333333333333,
+          "hi": 0.8,
+          "count": 48,
+          "confidence": 0.767372,
+          "accuracy": 0.916667
+        },
+        {
+          "lo": 0.8,
+          "hi": 0.8666666666666667,
+          "count": 50,
+          "confidence": 0.829554,
+          "accuracy": 0.82
+        },
+        {
+          "lo": 0.8666666666666667,
+          "hi": 0.9333333333333333,
+          "count": 34,
+          "confidence": 0.897008,
+          "accuracy": 0.911765
+        },
+        {
+          "lo": 0.9333333333333333,
+          "hi": 1.0,
+          "count": 402,
+          "confidence": 0.996067,
+          "accuracy": 0.942786
+        }
+      ],
+      "raw_metrics": {
+        "threshold": 0.051562,
+        "csi": 0.223642,
+        "pod": 0.814532,
+        "far": 0.764358,
+        "hss": 0.323353,
+        "pr_auc": 0.3874088878515715,
+        "brier": 0.030278,
+        "ece": 0.010025
+      }
+    }
+  ],
+  "raw_probs_path": null,
+  "test_freeze_path": "C:\\school\\lightening\\thunder\\data\\processed\\runs\\near__no_moe__seed42\\test_freeze.json",
+  "run_dir": "C:\\school\\lightening\\thunder\\data\\processed\\runs\\near__no_moe__seed42",
+  "generated_at": "2026-12-30T14:02:05+08:00"
+}
