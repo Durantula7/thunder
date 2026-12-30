@@ -1,0 +1,63 @@
+{
+  "created_at": "2026-12-30T13:47:09+08:00",
+  "note": "原始数据包未附官方 SHA256SUMS / manifest；本清单为 B 本地校验基线，不冒充官方哈希。",
+  "raw_dir": "C:\\school\\lightening\\能源信息系统设计综合实践\\02_原始数据",
+  "files": [
+    {
+      "name": "lightning_points_202606.csv",
+      "path": "C:\\school\\lightening\\能源信息系统设计综合实践\\02_原始数据\\lightning_points_202606.csv",
+      "size_bytes": 37866030,
+      "rows": 378741,
+      "sha256": "ea22e9a145d85316b7d12692b74b370f084ec8649d41e92d73d7f0f73e9c4940"
+    },
+    {
+      "name": "weather_1h_2km.csv",
+      "path": "C:\\school\\lightening\\能源信息系统设计综合实践\\02_原始数据\\weather_1h_2km.csv",
+      "size_bytes": 84338489,
+      "rows": 1416960,
+      "sha256": "a06ed1fda35c85fe801618bbf37e2907d7c626f5756f918b21ce1aad4f5ddc54"
+    },
+    {
+      "name": "grid_2km.csv",
+      "path": "C:\\school\\lightening\\能源信息系统设计综合实践\\02_原始数据\\grid_2km.csv",
+      "size_bytes": 382070,
+      "rows": 4615,
+      "sha256": "a39f50e2144284173a3958952766cb4f0d8260712223a98f86154f0d060c5d5d"
+    },
+    {
+      "name": "faults.csv",
+      "path": "C:\\school\\lightening\\能源信息系统设计综合实践\\02_原始数据\\faults.csv",
+      "size_bytes": 3801,
+      "rows": 23,
+      "sha256": "27de9ca36be21d1cdc2507c5960e33fe6478690db89f3301dda3bf99a1d3671a"
+    },
+    {
+      "name": "lines.csv",
+      "path": "C:\\school\\lightening\\能源信息系统设计综合实践\\02_原始数据\\lines.csv",
+      "size_bytes": 1242,
+      "rows": 10,
+      "sha256": "60687ed6a4d5d9b7fd5bb47bd8eccc45ada58e1ea3f7ecb41f46cc913c2daa82"
+    },
+    {
+      "name": "towers.csv",
+      "path": "C:\\school\\lightening\\能源信息系统设计综合实践\\02_原始数据\\towers.csv",
+      "size_bytes": 295308,
+      "rows": 2272,
+      "sha256": "18921bd2ba6f5687bc841555d6038ce67e273a52af15f07ae3d6d010fd8ddf69"
+    },
+    {
+      "name": "measures_library.csv",
+      "path": "C:\\school\\lightening\\能源信息系统设计综合实践\\02_原始数据\\measures_library.csv",
+      "size_bytes": 3026,
+      "rows": 18,
+      "sha256": "92cbc334d4935b73e52b586afa2a7813000b0a61f5fcf8add02744fc5bb266a1"
+    },
+    {
+      "name": "regulations_index.csv",
+      "path": "C:\\school\\lightening\\能源信息系统设计综合实践\\02_原始数据\\regulations_index.csv",
+      "size_bytes": 1292,
+      "rows": 8,
+      "sha256": "4ba81b526b368fe8e7e8a2db607805ff0637587c3ed69899fcd9e1eeca00c2d9"
+    }
+  ]
+}

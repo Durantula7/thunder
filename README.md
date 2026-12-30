@@ -2,33 +2,52 @@
 
 > 对外统一表述：**某地区电网 10 kV 线路脱敏样本（2026）**。严禁上传原始 CSV 数据包至公网平台或叠加真实地图底图。
 
-本仓库提供三人小组（**A：M1+M4**、**B：M2+M5**、**C：M3+M6 + 公共底座**）黑盒解耦协作所需的**工程框架、公共硬口径底座与插件式 FastAPI 对接路由**。各模块内部的技术选型与实现思路均由负责人自主设计，底座仅约定对外契约。
+## 分工（以《雷电风险预测与智能研判_三人开发指南》PDF 为准）
 
-## 1 分钟本地启动底座（Mock 联调模式）
+| 成员 | 负责内容 | 主要目录 / 入口 |
+|---|---|---|
+| **A** | 前端与回放：实时/历史/预测三屏、问答界面、离线快照、SSE 回放、M2 微批验证 | `dashboard/`、`realtime/` |
+| **B** | 数据与模型：M1 校验/EDA、M2 汇总、M3 特征/训练/校准/消融/发布 | `pipeline/`、`scripts/`（B 入口）、`notebooks/`、`figures/`、`results/`、`artifacts/<version>/` |
+| **C** | 后端与智能体：M4 线路风险计算、M6 工具与 LangGraph、M2 四引擎/10×/50× 压测、统一部署集成 | `server/`、`backend/`、`src/thunder/` |
+
+> 旧版说明中的“A=M1+M4、B=M2+M5、C=M3+M6+公共底座”以及 `docs/COLLABORATION_GUIDE.md`、`docs/contracts/API_AND_DATA_CONTRACTS.md` 中的旧接口/旧分工属于初始底座遗留，**以 PDF 三人开发指南和后续 C 的接口 1.1.0 落地为准**。
+
+## B 已实现（`feat/b-data-models`）
+
+- M1：8 个 CSV schema/哈希/字段/外键校验（43 项全部 PASS）、15 min 格点场重建、数据审计、4 张 EDA 图、5/15/30 分钟对比；
+- M2 汇总：30 个日期分区 + 7 张表 Parquet、DuckDB 视图（时间/格点/线路/电流）、逐帧逐格对账全部一致、PDF 第 12 页示例查询核验、G1–G5 质量门与血缘；A/C 交接待接入处如实标注；
+- M3：`h1x24 / h3x8 / near` 标签与切分 `1911/334/349`、24 帧×24 通道严格因果特征、Swin-V2 风格 + 4 专家 top-2 局部 MoE、Platt/isotonic 校准、val 逐头 CSI 阈值、冻结后 test、`near` 去 MoE / Focal 消融与双种子复验、模型卡、校准图、`artifacts/202606-v1/` 原子发布与校验。
+
+B 的详细说明、命令、产物与交接见 [`pipeline/README.md`](pipeline/README.md) 与 [`results/B_HANDOFF.md`](results/B_HANDOFF.md)。
 
 ```powershell
-# 1. 创建并激活 Python 3.12 虚拟环境（首次）
+# B 侧完整复现（仓库根目录；原始 CSV 通过 THUNDER_RAW_DATA_DIR 或默认相邻目录定位）
+python scripts/00_compute_smoke.py
+python scripts/01_data_check.py
+python scripts/etl_parquet_duckdb.py --publish-version 202606-v1
+python scripts/02_train_model.py
+python scripts/03_train_experiment.py
+python scripts/b_publish_and_report.py --version 202606-v1
+python -m pytest tests -q
+```
+
+## 旧底座 / Mock 联调（仍可用于回归，不代表 PDF 最终接口）
+
+```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-
-# 2. 安装极简底座与测试依赖
 pip install -e ".[dev]"
-
-# 3. 拷贝环境变量模板（按需填写本机 CSV 路径，勿提交 .env）
 Copy-Item .env.example .env
-
-# 4. 运行契约与路由自动化自检
 pytest -v
-
-# 5. 启动对接网关（含默认内存 Mock 占位实现）
 uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
 ```
 
-启动后访问：
-- 联调检测占位页：`http://127.0.0.1:8000/`
-- 交互式 API 文档（Swagger UI）：`http://127.0.0.1:8000/docs`
+启动后访问占位页 `http://127.0.0.1:8000/` 与 Swagger UI `http://127.0.0.1:8000/docs`。该 FastAPI 网关目前仍为旧底座 Mock；C 将按 PDF 提供 `server/main.py`、接口 1.1.0、A 的 replay router 与静态大屏挂载。
 
-## 团队必读文档
+## 文档
 
-- [团队协作开发手册](docs/COLLABORATION_GUIDE.md) — 分工边界、硬口径速查、目录所有权、模块接入方式与 Git 规范
-- [跨模块数据与路由契约手册](docs/contracts/API_AND_DATA_CONTRACTS.md) — `data/` 最小文件契约、HTTP/SSE JSON 契约与 M6 工具返回契约
+- [pipeline/README.md](pipeline/README.md) — B 流水线实现、口径、命令、产物与限制
+- [results/B_HANDOFF.md](results/B_HANDOFF.md) — B → C/A 交接摘要、指标、待接入项
+- [scripts/README.md](scripts/README.md) — 脚本索引（按 PDF 更新 B 脚本与 C 线路/A 界面归属）
+- [docs/COLLABORATION_GUIDE.md](docs/COLLABORATION_GUIDE.md) — 初始协作底座（旧分工，需按 PDF 同步）
+- [docs/contracts/API_AND_DATA_CONTRACTS.md](docs/contracts/API_AND_DATA_CONTRACTS.md) — 旧版 0.1 Mock 契约（C 按 PDF 1.1.0 替换）
