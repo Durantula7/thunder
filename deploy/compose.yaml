@@ -1,0 +1,38 @@
+name: thunder
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    read_only: true
+    init: true
+    ports:
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
+    environment:
+      THUNDER_ARTIFACTS_DIR: /app/artifacts
+      LIGHTNING_RELEASE: ${LIGHTNING_RELEASE:-202606-v1}
+      THUNDER_RAW_DATA_DIR: /app/data/raw
+      THUNDER_AUDIT_DIR: /app/audit
+      THUNDER_RESULTS_DIR: /app/results
+      AGENT_DB_PATH: /app/results/runtime/agent_store.sqlite3
+      ALLOW_CSV_FALLBACK: ${ALLOW_CSV_FALLBACK:-true}
+      PLANNER: ${PLANNER:-rule}
+      LIGHTNING_AGENT_MODEL: ${LIGHTNING_AGENT_MODEL:-}
+      LIGHTNING_AGENT_BASE_URL: ${LIGHTNING_AGENT_BASE_URL:-}
+      LIGHTNING_AGENT_API_KEY: ${LIGHTNING_AGENT_API_KEY:-}
+    volumes:
+      - type: bind
+        source: ${THUNDER_RAW_DATA_DIR:-../data/raw}
+        target: /app/data/raw
+        read_only: true
+      - type: bind
+        source: ${THUNDER_ARTIFACTS_DIR:-../artifacts}
+        target: /app/artifacts
+        read_only: true
+      - type: bind
+        source: ${THUNDER_AUDIT_DIR:-../results}
+        target: /app/audit
+        read_only: true
+      - type: bind
+        source: ${THUNDER_RESULTS_DIR:-../results}/runtime
+        target: /app/results/runtime

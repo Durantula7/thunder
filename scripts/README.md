@@ -13,9 +13,13 @@
 | `scripts/04_ppt5_verify.py` | M3（PPT 第 5 章） | **B** | 已实现 | 核验 2 层 4 头 Transformer 因果掩码、Swin/MoE、BCE/加权BCE/Focal/Dice/Tversky/Brier/DFL/NB/Gamma 数值性质；写 `results/ppt5_coverage.json` 与 `results/ppt5_report.md` |
 | `scripts/05_train_ppt5_aux.py` | M3（PPT 第 5 章 P37–P38） | **B** | 已实现 | 重建 near 次数/强度目标，训练 `dfl_gamma` vs `nb_gamma` 辅助头双种子对照；写 `results/ppt5_count_intensity.md/.json`、`results/ppt5_dfl_bins.json`、`results/ppt5_runs/` |
 | `scripts/b_publish_and_report.py` | M1–M3 | **B** | 已实现 | 校验 official runs，生成 M3 报告，原子发布 `artifacts/<version>/`，刷新 M2 汇总报告与 `ppt5_report.md` |
-| `scripts/04_line_risk.py` | M4 线路计算 | C | 待 C 实现 | 官方风险分、逐塔依据、敏感性与红橙命中诊断（A 只负责 M4 界面） |
-| `scripts/agent_tools.py` | M6 | C | 待 C 实现 | 7 个受控纯 Python 工具封装与 `ToolInputError` 护栏 |
-| `scripts/lightning_agent.py` | M6 | C | 待 C 实现 | LangGraph 主子图、规划器、会话/报告与评测入口 |
+| `scripts/04_line_risk.py` | M4 线路计算 | C | 已实现 | 线路排行、敏感性与红橙命中诊断，缺正式预测时保护已有报告 |
+| `scripts/agent_tools.py` | M6 | C | 已实现 | 7 个受控工具，接收请求绑定的查询对象 |
+| `scripts/lightning_agent.py` | M6 | C | 已实现 | LangGraph 主子图、单句或连续对话、模型探测和评测入口 |
+| `scripts/06_eval_m6_agent.py` | M6 | C | 已实现 | 运行隔离评测，记录来源、轨迹和未验证项 |
+| `scripts/export_openapi.py` | 1.1.0 | C | 已实现 | 从正式应用导出接口契约 |
+
+C 侧命令、依赖和数据开关见[部署说明](../deploy/README.md)。
 
 ```powershell
 # B 一键复现

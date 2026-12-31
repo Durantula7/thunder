@@ -27,6 +27,14 @@ artifacts/*
 *.ckpt
 *.pkl
 *.joblib
+*.sqlite3
+*.sqlite3-*
+*.duckdb.tmp/
+results/runtime/
+data/runtime/
+tmp/
+.venv-*/
+.ruff_cache/
 
 .env
 .env.*

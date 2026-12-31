@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.routes_agent import router as agent_router
@@ -22,6 +22,11 @@ from thunder.schemas import ErrorResponse
 def create_app() -> FastAPI:
     """构建并返回统一 FastAPI 网关实例。"""
     settings = get_settings()
+    if settings.provider_mode == "m6":
+        from backend.registry import register_agent_provider
+        from server.legacy_adapter import RealLightningAgentProvider
+
+        register_agent_provider(RealLightningAgentProvider())
     app = FastAPI(
         title="某地区 10 kV 配电网雷电风险预测与智能体 — 对接网关",
         description="三人小组黑盒解耦协作底座：提供统一接口契约、CORS 支持、中文异常处理与插件式路由。",
@@ -65,8 +70,16 @@ def create_app() -> FastAPI:
     app.include_router(agent_router)
 
     dashboard_dir: Path = settings.project_root / "dashboard"
-    if dashboard_dir.is_dir():
-        app.mount("/", StaticFiles(directory=str(dashboard_dir), html=True), name="dashboard")
+    if (dashboard_dir / "index.html").is_file():
+
+        @app.get("/", include_in_schema=False)
+        @app.get("/index.html", include_in_schema=False)
+        def dashboard():
+            return FileResponse(dashboard_dir / "index.html")
+
+    assets = dashboard_dir / "assets"
+    if assets.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets), name="dashboard")
 
     return app
 

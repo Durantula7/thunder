@@ -1,4 +1,16 @@
-import type { Event as Stroke, Meta, Snapshot, Forecast, Lines, EventPage, LineDetail } from './api'
+import type {
+  Event as Stroke,
+  Meta,
+  Snapshot,
+  Forecast,
+  Lines,
+  EventPage,
+  LineDetail,
+  Chat,
+  Error as ApiProblem,
+} from './api'
+
+export type Selection = NonNullable<Chat['selection']> & { version: string }
 
 export type { Stroke, Meta, Snapshot, Forecast, Lines, LineDetail }
 export type Bundle = {
@@ -27,7 +39,11 @@ export const slotOf = (t: string) =>
   Number(t.slice(11, 13)) * 4 + Math.floor(Number(t.slice(14, 16)) / 15)
 export const cn = (v: number) => v.toLocaleString('en-US')
 export const levels: Record<string, string> = { red: '红', orange: '橙', yellow: '黄', blue: '蓝' }
-export const products: Record<string, string> = { near: '短临双头', h1x24: '逐小时', h3x8: '每三小时' }
+export const products: Record<string, string> = {
+  near: '短临双头',
+  h1x24: '逐小时',
+  h3x8: '每三小时',
+}
 export const heads: Record<string, number> = { near: 2, h1x24: 24, h3x8: 8 }
 export const headText = (p: string, h: number) =>
   p === 'near'
@@ -72,30 +88,58 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     msg: string,
+    public code?: string,
+    public requestId?: string,
+    public retryable?: boolean,
+    public currentVersion?: string,
   ) {
     super(msg)
   }
+  get versionChanged() {
+    return this.status === 409 && this.code === 'VERSION_CHANGED'
+  }
+}
+export function explain(error: unknown) {
+  if (error instanceof ApiError)
+    return error.message + (error.requestId ? '（请求号 ' + error.requestId + '）' : '')
+  if (error instanceof DOMException && error.name === 'TimeoutError') return '请求超时，请重试'
+  if (error instanceof TypeError) return '连接中断，请检查网络后重试'
+  return error instanceof Error ? error.message : '请求未完成'
 }
 export async function api<T>(
   path: string,
   q: Record<string, unknown> = {},
   opts: RequestInit = {},
+  timeout = 15000,
 ): Promise<T> {
+  const deadline = AbortSignal.timeout(timeout)
   const res = await fetch('/api/' + path + '?' + query(q), {
     cache: 'no-store',
-    signal: AbortSignal.timeout(15000),
     ...opts,
+    signal: opts.signal ? AbortSignal.any([opts.signal, deadline]) : deadline,
   })
-  const data = await res.json()
-  if (!res.ok) throw new ApiError(res.status, data.error || '本次请求失败')
-  return data
+  if (!res.ok) {
+    const data: Partial<ApiProblem> = await res.json().catch(() => ({}))
+    throw new ApiError(
+      res.status,
+      data.error || '本次请求失败',
+      data.code,
+      data.request_id,
+      data.retryable,
+      data.current_version,
+    )
+  }
+  return res.json()
 }
-export async function readMeta() {
+export async function readMeta(allowOffline = true) {
   if (location.protocol !== 'file:') {
     try {
-      const m = await api<Meta>('meta', {}, { signal: AbortSignal.timeout(4000) })
+      const m = await api<Meta>('meta', {}, {}, 4000)
       if (m.shape?.join() === '65,71' && Array.isArray(m.products) && m.version) return m
-    } catch {}
+      throw new Error('数据目录不符合大屏接口约定')
+    } catch (error) {
+      if (!allowOffline) throw error
+    }
   }
   if (!window.THUNDER_SNAPSHOT)
     await new Promise<void>((resolve, reject) => {
@@ -104,7 +148,9 @@ export async function readMeta() {
       s.onload = () => resolve()
       s.onerror = () =>
         reject(
-          new Error('未找到实况快照。请运行 python dashboard/build_dashboard_data.py 或连接正式服务。'),
+          new Error(
+            '未找到实况快照。请运行 python dashboard/build_dashboard_data.py 或连接正式服务。',
+          ),
         )
       document.head.append(s)
     })
@@ -129,8 +175,8 @@ export async function fetchDay(day: string, m: Meta, signal: AbortSignal): Promi
       { start: iso(day, 0), end: iso(day, 96), offset, limit: 500, expected_version: m.version },
       { signal },
     )
-    if (page.version !== m.version || (page.next_offset != null && page.next_offset <= offset))
-      throw new ApiError(409, '数据版本或分页已变化，请刷新')
+    if (page.version !== m.version) throw new ApiError(409, '数据已切版，请刷新', 'VERSION_CHANGED')
+    if (page.next_offset != null && page.next_offset <= offset) throw new Error('落雷分页游标异常')
     points.push(...page.items)
     offset = page.next_offset
     if (offset === null && points.length !== page.total) throw new Error('落雷明细未收全')
