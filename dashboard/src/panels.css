@@ -344,6 +344,15 @@ input[type='range']:hover::-webkit-slider-thumb {
 .sourceCells > div:last-child b {
   font: 600 16px 'Microsoft YaHei';
 }
+.sourceCells > div:last-child {
+  min-width: 0;
+}
+.sourceCells .releaseVersion {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .sourceNote {
   display: flex;
   align-items: center;

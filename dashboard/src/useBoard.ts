@@ -1,14 +1,8 @@
-import { ref, computed, shallowRef, onBeforeUnmount, onMounted, watch } from 'vue'
-import { api, clock, fetchDay, iso, query, readMeta, slotOf, stats, ApiError } from './data'
-import type { Bundle, Stroke, Meta, Snapshot, Forecast, Lines, LineDetail } from './data'
-import type {
-  GridStats,
-  VerificationResult,
-  ReplayFrame,
-  Availability,
-  Health,
-  Capabilities,
-} from './api'
+import { ref, computed, shallowRef, onBeforeUnmount, onMounted, watch, nextTick } from 'vue'
+import { api, clock, fetchDay, iso, explain, readMeta, slotOf, stats, ApiError } from './data'
+import { createReplay } from './replay'
+import type { Selection, Bundle, Stroke, Meta, Snapshot, Forecast, Lines, LineDetail } from './data'
+import type { GridStats, VerificationResult, Availability, Health, Capabilities } from './api'
 
 export function useBoard() {
   const route = () =>
@@ -48,7 +42,10 @@ export function useBoard() {
     health = shallowRef<Health>(),
     capabilities = shallowRef<Capabilities>()
   const today = computed(
-    () => availability.value?.products ?? meta.value?.products.filter((p) => p.date === day.value) ?? [],
+    () =>
+      availability.value?.products ??
+      meta.value?.products.filter((p) => p.date === day.value) ??
+      [],
   )
   const forecastMode = computed(() => mode.value === 'forecast')
   const history = computed(() => mode.value === 'history')
@@ -91,7 +88,9 @@ export function useBoard() {
       : (buckets.value[slot.value] ?? []),
   )
   const summaries = computed(() => buckets.value.map(stats))
-  const trend = computed(() => summaries.value.map((v) => [v.count, v.peakPlus ?? 0, v.peakMinus ?? 0]))
+  const trend = computed(() =>
+    summaries.value.map((v) => [v.count, v.peakPlus ?? 0, v.peakMinus ?? 0]),
+  )
   const totals = computed(() => stats(points.value))
   const ranking = computed(() =>
     (meta.value?.lines ?? [])
@@ -111,73 +110,197 @@ export function useBoard() {
     clearTimeout(toastId)
     toastId = window.setTimeout(() => (notice.value = ''), 3900)
   }
-  async function refresh() {
-    const q = ++request
-    const params = locationKey.value
+  const revision = ref(0)
+  const trialError = ref('')
+  let trialSerial = 0
+  let gridSerial = 0
+  watch(
+    [
+      mode,
+      day,
+      slot,
+      product,
+      head,
+      line,
+      begin,
+      until,
+      polarity,
+      minKa,
+      maxKa,
+      playing,
+      () => meta.value?.version,
+    ],
+    () => {
+      revision.value++
+    },
+    { flush: 'sync' },
+  )
+
+  function invalidateDetail() {
     spot.value = undefined
     cellStats.value = undefined
-    trial.value = undefined
+    clearTrial()
     lineInfo.value = undefined
+  }
+  function clearTrial() {
+    trialSerial++
+    trial.value = undefined
+    trialError.value = ''
+  }
+  function checkVersion(version: string | undefined, expected: string) {
+    if (version !== expected) throw new ApiError(409, '数据已切版，请刷新', 'VERSION_CHANGED')
+  }
+  async function getDay(d: string, m: Meta, signal: AbortSignal) {
+    const [data, available] = await Promise.all([
+      fetchDay(d, m, signal),
+      m.features?.includes('getAvailability')
+        ? api<Availability>('availability', { date: d, expected_version: m.version }, { signal })
+        : undefined,
+    ])
+    if (available) checkVersion(available.version, m.version)
+    if (data.date !== d || (available && available.date !== d)) throw new Error('快照日期不一致')
+    return { data, available }
+  }
+  async function getShot(
+    data: Bundle,
+    available: Availability | undefined,
+    n: number,
+    p: string,
+    h: number,
+    signal?: AbortSignal,
+  ) {
+    const date = data.date
+    const fid = (Number(date.slice(8)) - 1) * 96 + n
+    const entries = available?.products ?? data.meta.products.filter((entry) => entry.date === date)
+    if (!entries.some((entry) => entry.product === p && entry.frame_ids.includes(fid))) return null
+    let shot = data.snapshots[n + '-' + p + '-' + h]
+    const expected = data.meta.version
+    if (!shot && !offline.value) {
+      const res = await api<Snapshot>(
+        'frame',
+        { time: iso(date, n), product: p, head: h, points: 0, expected_version: expected },
+        { signal },
+        8500,
+      )
+      checkVersion(res.version, expected)
+      if (res.frame_id !== fid || res.product !== p || res.head !== h)
+        throw new Error('服务返回的帧不一致')
+      shot = res
+    }
+    if (!shot?.forecast || !shot.lines) return null
+    for (const row of [shot.forecast, shot.lines]) {
+      checkVersion(row.version, expected)
+      if (
+        row.frame_id !== fid ||
+        row.frame_time !== iso(date, n) ||
+        row.product !== p ||
+        row.head !== h ||
+        row.model_version !== shot.forecast.model_version
+      )
+        throw new Error('模型或预测时段不一致')
+    }
+    if (
+      shot.forecast.prob.length !== 4615 ||
+      shot.forecast.prob.some((v) => !Number.isFinite(v) || v < 0 || v > 1)
+    )
+      throw new Error('预测数据不完整')
+    return shot
+  }
+  function showShot(shot: Bundle['snapshots'][string] | null) {
+    invalidateDetail()
+    forecast.value = shot?.forecast ?? null
+    risk.value = shot?.lines ?? null
+    reason.value = shot ? '' : '暂无该时段预测，仅展示实况'
+    if (line.value) void detail(line.value)
+  }
+  let swapping = false
+  async function refresh() {
+    const q = ++request
+    invalidateDetail()
     forecast.value = null
     risk.value = null
     pending.value = false
     reason.value = ''
     if (history.value || !meta.value || !bundle.value) return
-    const fid = (Number(day.value.slice(8)) - 1) * 96 + slot.value
-    if (!today.value.some((p) => p.product === product.value && p.frame_ids.includes(fid))) {
-      reason.value = '暂无该时段预测，仅展示实况'
-      return
-    }
     pending.value = true
     try {
-      let shot = bundle.value.snapshots[slot.value + '-' + product.value + '-' + head.value]
-      if (!shot && !offline.value) {
-        const res = await api<Snapshot>(
-          'frame',
-          { ...params, points: 0 },
-          { signal: AbortSignal.timeout(8500) },
-        )
-        if (
-          res.version !== params.expected_version ||
-          res.frame_id !== fid ||
-          res.product !== params.product ||
-          res.head !== params.head
-        )
-          throw new Error('服务返回的帧或版本不一致')
-        shot = res
-      }
-      if (q !== request) return
-      if (!shot?.forecast || !shot.lines) throw new Error('尚无对应产品，当前仅展示实况')
-      for (const r of [shot.forecast, shot.lines]) {
-        if (
-          r.frame_id !== fid ||
-          r.product !== params.product ||
-          r.head !== params.head ||
-          r.version !== params.expected_version ||
-          r.model_version !== shot.forecast.model_version
-        )
-          throw new Error('模型或数据版本不一致')
-      }
-      if (
-        shot.forecast.prob.length !== 4615 ||
-        shot.forecast.prob.some((v) => !Number.isFinite(v) || v < 0 || v > 1)
+      const shot = await getShot(
+        bundle.value,
+        availability.value,
+        slot.value,
+        product.value,
+        head.value,
       )
-        throw new Error('预测数据不完整')
-      forecast.value = shot.forecast
-      risk.value = shot.lines
-      if (line.value) void detail(line.value)
-    } catch (err) {
-      if (q === request) {
-        const stale = err instanceof ApiError && err.status === 409
-        reason.value = stale ? '数据已切版，请刷新页面' : (err as Error).message
-        if (stale || mode.value === 'live') {
-          pause()
-          say(reason.value)
-        }
+      if (q === request) showShot(shot)
+    } catch (error) {
+      if (q !== request) return
+      reason.value = explain(error)
+      if (error instanceof ApiError && error.versionChanged) void reloadVersion()
+      else if (mode.value === 'live') {
+        pause()
+        say(reason.value)
       }
     } finally {
       if (q === request) pending.value = false
     }
+  }
+
+  // Prepare both the target day and frame before changing the visible selection.
+  async function applySelection(target: Selection, signal: AbortSignal) {
+    const m = meta.value
+    if (!m || target.version !== m.version || offline.value || signal.aborted)
+      return say('回答不属于当前版本，请重新查询')
+    const d = target.frame_time.slice(0, 10),
+      n = slotOf(target.frame_time)
+    if (
+      target.frame_id !== (Number(d.slice(-2)) - 1) * 96 + n ||
+      target.frame_time !== iso(d, n) ||
+      (target.line_id && !m.lines.some((item) => item.line_id === target.line_id))
+    )
+      return say('缺少有效定位条件')
+    pause()
+    const rev = ++revision.value
+    const unchanged = () => !signal.aborted && revision.value === rev && meta.value === m
+    try {
+      const { data, available } =
+        d === day.value && bundle.value
+          ? { data: bundle.value, available: availability.value }
+          : await getDay(d, m, signal)
+      if (!unchanged()) return
+      const shot = await getShot(data, available, n, target.product, target.head, signal)
+      if (!unchanged()) return
+      if (!shot?.forecast || shot.forecast.model_version !== target.model_version)
+        return say('回答对应的预测帧不可用')
+      controller?.abort()
+      request++
+      replay.reset()
+      swapping = true
+      const url = new URL(location.href)
+      url.searchParams.delete('live')
+      url.hash = '#/forecast'
+      window.history.replaceState(null, '', url)
+      mode.value = 'forecast'
+      expanded.value = false
+      day.value = d
+      availability.value = available
+      bundle.value = data
+      product.value = target.product
+      head.value = target.head
+      slot.value = n
+      line.value = target.line_id ?? ''
+      pending.value = loading.value = done.value = false
+      loadError.value = ''
+      showShot(shot)
+      await nextTick()
+    } catch (e) {
+      if (unchanged()) handleError(e, '无法定位至本次回答')
+    } finally {
+      swapping = false
+    }
+  }
+  function handleError(error: unknown, fallback: string) {
+    if (error instanceof ApiError && error.versionChanged) void reloadVersion()
+    else say(fallback + ' · ' + explain(error))
   }
   async function detail(id: string) {
     const q = request
@@ -190,98 +313,131 @@ export function useBoard() {
         d.version === meta.value?.version &&
         d.frame_id === forecast.value?.frame_id &&
         d.product === product.value &&
-        d.head === head.value
+        d.head === head.value &&
+        d.model_version === forecast.value?.model_version
       )
         lineInfo.value = d
-    } catch {
-      if (q === request) say('线路明细不可用，保留当前帧排行')
+    } catch (e) {
+      if (q === request) handleError(e, '线路明细不可用，保留当前帧排行')
     }
+  }
+  function sameFrame(item: GridStats | VerificationResult) {
+    const f = forecast.value
+    return (
+      f &&
+      item.version === f.version &&
+      item.frame_id === f.frame_id &&
+      item.product === f.product &&
+      item.head === f.head &&
+      item.model_version === f.model_version
+    )
   }
   async function grid(id: number) {
     if (offline.value || !forecast.value) return
-    const q = request
+    const q = request,
+      serial = ++gridSerial
     try {
       const d = await api<GridStats>('forecast/grid', { ...locationKey.value, cell_id: id })
-      if (q === request && d.version === meta.value?.version) cellStats.value = d
-    } catch {
-      say('格点详情暂不可用')
+      if (q === request && serial === gridSerial && sameFrame(d)) cellStats.value = d
+    } catch (e) {
+      if (q === request && serial === gridSerial) handleError(e, '格点详情暂不可用')
     }
   }
   async function verify(threshold: number) {
     if (offline.value || !forecast.value) return
-    const q = request
+    clearTrial()
+    const q = request,
+      serial = trialSerial
     try {
-      const d = await api<VerificationResult>('forecast/verification', {
+      const result = await api<VerificationResult>('forecast/verification', {
         ...locationKey.value,
         threshold,
       })
-      if (q === request && d.version === meta.value?.version) trial.value = d
-    } catch {
-      say('阈值试算不可用')
+      if (q !== request || serial !== trialSerial) return
+      if (sameFrame(result) && result.mode === 'trial') trial.value = result
+      else trialError.value = '返回时段或模式不符，请重试'
+    } catch (e) {
+      if (q !== request || serial !== trialSerial) return
+      trialError.value = explain(e)
+      if (e instanceof ApiError && e.versionChanged) void reloadVersion()
     }
   }
   async function loadDay(d: string) {
     pause()
+    replay.reset()
     done.value = false
     loading.value = true
     loadError.value = ''
     bundle.value = undefined
+    availability.value = undefined
     day.value = d
     request++
     forecast.value = null
     risk.value = null
-    spot.value = undefined
-    lineInfo.value = undefined
+    invalidateDetail()
     controller?.abort()
     const ctrl = (controller = new AbortController())
     try {
-      availability.value = undefined
-      const m = meta.value!
-      const [data, available] = await Promise.all([
-        fetchDay(d, m, ctrl.signal),
-        m.features?.includes('getAvailability')
-          ? api<Availability>(
-              'availability',
-              { date: d, expected_version: m.version },
-              { signal: ctrl.signal },
-            )
-          : undefined,
-      ])
+      const { data, available } = await getDay(d, meta.value!, ctrl.signal)
       if (ctrl.signal.aborted) return
-      if (available?.version && available.version !== m.version) throw new Error('数据已切版，请刷新')
       availability.value = available
-      if (data.date !== d) throw new Error('快照日期不一致')
       bundle.value = data
       await refresh()
     } catch (e) {
-      if (!ctrl.signal.aborted) loadError.value = '数据不可用 · ' + (e as Error).message
+      if (!ctrl.signal.aborted) {
+        if (e instanceof ApiError && e.versionChanged && !reloading) void reloadVersion()
+        else loadError.value = '数据不可用 · ' + explain(e)
+      }
     } finally {
       if (!ctrl.signal.aborted) loading.value = false
     }
   }
-  let timer = 0,
-    stream: EventSource | null = null,
-    retry = 0,
-    cursor = 0,
-    start = 0,
-    monitor = 0,
-    epoch = 0
-  const waiting = ref(false)
-  function closeSource() {
-    stream?.close()
-    stream = null
-    clearTimeout(timer)
-    clearTimeout(monitor)
-    epoch++
-  }
+
+  let timer = 0
+  const waiting = ref<'network' | 'frame' | ''>('')
+  const replay = createReplay({
+    wait: (state) => {
+      waiting.value = state
+    },
+    finish,
+    fail(message, changed) {
+      pause()
+      if (changed) void reloadVersion()
+      else say(message)
+    },
+    async render(frame, signal) {
+      if (!bundle.value || frame.frame_time !== iso(day.value, frame.frame_id % 96))
+        throw new Error('回放时间不匹配')
+      const n = frame.frame_id % 96
+      const shot = await getShot(
+        bundle.value,
+        availability.value,
+        n,
+        frame.product,
+        frame.head,
+        signal,
+      )
+      if (signal.aborted) return
+      request++
+      pending.value = false
+      swapping = true
+      setSlot(n)
+      showShot(shot)
+      await nextTick()
+      swapping = false
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      )
+    },
+  })
   function pause() {
-    closeSource()
+    replay.pause()
+    clearTimeout(timer)
     playing.value = false
-    waiting.value = false
-    retry = 0
   }
   function finish() {
     pause()
+    replay.reset()
     done.value = true
     say('回放已结束')
   }
@@ -298,6 +454,7 @@ export function useBoard() {
   }
   function jump(n: number) {
     pause()
+    replay.reset()
     setSlot(n)
   }
   function selectLine(id: string) {
@@ -323,90 +480,10 @@ export function useBoard() {
     }, 800 / speed.value)
   }
   function lostNetwork() {
-    if (playing.value && mode.value === 'live' && !offline.value && meta.value?.replay_available) {
-      closeSource()
-      waiting.value = true
-    }
+    if (playing.value && mode.value === 'live' && !offline.value) replay.resumeWithStatus()
   }
   function online() {
-    if (playing.value && waiting.value) connect()
-  }
-  function connect() {
-    closeSource()
-    if (!navigator.onLine) {
-      lostNetwork()
-      return
-    }
-    const id = epoch
-    const src = (stream = new EventSource(
-      '/api/replay?' +
-        query({
-          date: day.value,
-          start,
-          after_id: cursor,
-          speed: speed.value,
-          loop: repeat.value ? 1 : 0,
-          product: product.value,
-          head: head.value,
-          expected_version: meta.value?.version,
-        }),
-    ))
-    function error() {
-      if (epoch !== id) return
-      closeSource()
-      waiting.value = true
-      timer = window.setTimeout(connect, Math.min(12000, 1800 * 2 ** retry++))
-    }
-    function watchdog() {
-      clearTimeout(monitor)
-      monitor = window.setTimeout(error, 30000)
-    }
-    watchdog()
-    src.onerror = error
-    src.addEventListener('heartbeat', watchdog)
-    src.addEventListener('stream_error', (e) => {
-      if (id !== epoch) return
-      const err = JSON.parse((e as MessageEvent).data)
-      if (err.retryable) error()
-      else {
-        pause()
-        say(err.error)
-      }
-    })
-    src.addEventListener('frame', (e) => {
-      if (epoch !== id) return
-      const m = e as MessageEvent
-      const f: ReplayFrame = JSON.parse(m.data)
-      watchdog()
-      if (f.version && f.version !== meta.value?.version) {
-        pause()
-        say('数据已切版，请刷新')
-        return
-      }
-      if (Number(m.lastEventId) <= cursor) return
-      if (Number(m.lastEventId) !== cursor + 1 || f.frame_time.slice(0, 10) !== day.value) {
-        error()
-        return
-      }
-      if (pending.value) {
-        closeSource()
-        const resume = () => {
-          if (playing.value) {
-            if (pending.value) timer = window.setTimeout(resume, 100)
-            else connect()
-          }
-        }
-        timer = window.setTimeout(resume, 100)
-        return
-      }
-      cursor = Number(m.lastEventId)
-      waiting.value = false
-      retry = 0
-      setSlot(f.frame_id % 96)
-    })
-    src.addEventListener('end', () => {
-      if (epoch === id) finish()
-    })
+    if (playing.value && waiting.value === 'network') replay.resumeWithStatus()
   }
   function play() {
     if (playing.value) {
@@ -422,13 +499,22 @@ export function useBoard() {
     playing.value = true
     done.value = false
     if (mode.value === 'live' && !offline.value && meta.value?.replay_available) {
-      cursor = 0
-      start = slot.value
-      connect()
+      replay.play(
+        {
+          date: day.value,
+          product: product.value,
+          head: head.value,
+          speed: speed.value,
+          loop: repeat.value ? 1 : 0,
+          expected_version: meta.value.version,
+        },
+        slot.value,
+      )
     } else frameTimer()
   }
   function routeChanged() {
     pause()
+    replay.reset()
     mode.value = route()
     expanded.value = false
     line.value = ''
@@ -450,38 +536,62 @@ export function useBoard() {
     }
   })
   watch([mode, slot, product, head], () => {
-    if (!loading.value) void refresh()
+    if (!loading.value && !swapping) void refresh()
   })
   watch([polarity, minKa, maxKa, line], () => (spot.value = undefined))
-  async function init() {
+  let reloading = false
+  async function reloadVersion() {
+    if (reloading || offline.value) return
+    reloading = true
+    pause()
+    replay.reset()
+    controller?.abort()
+    request++
+    notice.value = ''
+    try {
+      await init(false)
+      say('数据已切版，已停止回放。请确认新时段后再查询')
+    } finally {
+      reloading = false
+    }
+  }
+  async function init(first = true) {
     try {
       loading.value = true
       loadError.value = ''
-      const m = await readMeta()
+      health.value = undefined
+      capabilities.value = undefined
+      const m = await readMeta(!meta.value || offline.value)
       meta.value = m
+      if (line.value && !m.lines.some((l) => l.line_id === line.value)) line.value = ''
       offline.value = !!window.THUNDER_SNAPSHOT
       demo.value = !!m.features?.includes('previewDay')
       if (!offline.value) {
         if (m.features?.includes('getHealth'))
           void api<Health>('health')
-            .then((h) => (health.value = h))
+            .then((h) => {
+              if (h.version === meta.value?.version) health.value = h
+            })
             .catch(() => {})
         if (m.features?.includes('getCapabilities'))
-          void api<Capabilities>('capabilities')
-            .then((c) => (capabilities.value = c))
+          void api<Capabilities>('capabilities', { expected_version: m.version })
+            .then((c) => {
+              if (c.version === meta.value?.version) capabilities.value = c
+            })
             .catch(() => {})
       }
       const q = new URLSearchParams(location.search)
-      if (q.get('live') === '1') {
+      const autoplay = first && q.get('live') === '1'
+      if (autoplay) {
         mode.value = 'live'
         repeat.value = q.get('loop') === '1'
         speed.value = [0.5, 1, 2, 4].includes(Number(q.get('speed'))) ? Number(q.get('speed')) : 1
         slot.value = Math.floor(Math.min(95, Math.max(0, Number(q.get('start')) || 0)))
       }
       await loadDay(window.THUNDER_SNAPSHOT?.date || day.value)
-      if (q.get('live') === '1' && bundle.value) play()
+      if (autoplay && bundle.value && !reloading) play()
     } catch (e) {
-      loadError.value = (e as Error).message
+      loadError.value = explain(e)
       loading.value = false
     }
   }
@@ -500,6 +610,11 @@ export function useBoard() {
     clearTimeout(toastId)
   })
   return {
+    revision,
+    applySelection,
+    reloadVersion,
+    trialError,
+    clearTrial,
     health,
     capabilities,
     availability,

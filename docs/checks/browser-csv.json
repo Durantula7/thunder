@@ -1,0 +1,110 @@
+{
+  "python": "3.12.10",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "chromium": "161.0.8219.4",
+  "assets": {
+    "version": "82aa975e2de1"
+  },
+  "conditions": "CSV, Uvicorn 1 worker ready, localhost, fresh Chromium per run, 1366x768 reduced motion. System file cache retained.",
+  "time_ms": "Browser action through correct KPI, visible canvas, enabled timeline and two animation frames. SSE from online through next visible consecutive frame at 1x.",
+  "runs": [
+    {
+      "first_screen": {
+        "interactive_ms": 1193.5,
+        "pages": 25,
+        "transfer_ms": 361
+      },
+      "june_08_first": {
+        "interactive_ms": 2513.4,
+        "pages": 205,
+        "transfer_ms": 2213
+      },
+      "june_08_repeat": {
+        "interactive_ms": 2975.4,
+        "pages": 205,
+        "transfer_ms": 2466
+      },
+      "reconnect_ms": [
+        716.1,
+        689.6,
+        666.1,
+        680.3,
+        611.9,
+        607.8,
+        660.7,
+        605.1,
+        577,
+        608.5
+      ]
+    },
+    {
+      "first_screen": {
+        "interactive_ms": 1168.4,
+        "pages": 25,
+        "transfer_ms": 407
+      },
+      "june_08_first": {
+        "interactive_ms": 2058.9,
+        "pages": 205,
+        "transfer_ms": 1756
+      },
+      "june_08_repeat": {
+        "interactive_ms": 2044.1,
+        "pages": 205,
+        "transfer_ms": 1813
+      },
+      "reconnect_ms": [
+        594.1,
+        576.8,
+        612.4,
+        599.7,
+        577.5,
+        579.7,
+        596.1,
+        575.8,
+        612.8,
+        596.3
+      ]
+    },
+    {
+      "first_screen": {
+        "interactive_ms": 1177.5,
+        "pages": 25,
+        "transfer_ms": 309
+      },
+      "june_08_first": {
+        "interactive_ms": 1605.6,
+        "pages": 205,
+        "transfer_ms": 1371
+      },
+      "june_08_repeat": {
+        "interactive_ms": 1364,
+        "pages": 205,
+        "transfer_ms": 1107
+      },
+      "reconnect_ms": [
+        648.7,
+        617.7,
+        575.4,
+        608.6,
+        573.9,
+        595.2,
+        572.7,
+        578.9,
+        582.3,
+        634.2
+      ]
+    }
+  ],
+  "interactive_median_ms": {
+    "first_screen": 1177.5,
+    "june_08_first": 2058.9,
+    "june_08_repeat": 2044.1
+  },
+  "sse_recovery_ms": {
+    "n": 30,
+    "median": 602.4,
+    "p95": 689.6,
+    "max": 716.1
+  }
+}

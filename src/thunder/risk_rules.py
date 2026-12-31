@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from math import fsum, isfinite
 from typing import Literal
 
 from thunder.config import (
@@ -46,7 +47,7 @@ def compute_line_risk_metrics(
         voltage_coeff = (voltage_kv / 10.0 if use_voltage_coeff else 1.0) * severity_multiplier
         hist_coeff = 1.0 + min(historical_fault_count, 5) * hist_slope  (启用时)
     """
-    if not tower_probs:
+    if not len(tower_probs):
         raise ValidationInputError("杆塔概率序列不能为空，无法计算线路风险。")
     if severity_multiplier <= 0:
         raise ValidationInputError("严重度系数 severity_multiplier 必须大于 0。")
@@ -54,25 +55,32 @@ def compute_line_risk_metrics(
         raise ValidationInputError("top_k 必须为正整数。")
 
     probs = [float(p) for p in tower_probs]
+    if any(not 0 <= p <= 1 for p in probs) or not all(
+        isfinite(v) for v in (voltage_kv, hist_slope, severity_multiplier, expose_threshold)
+    ):
+        raise ValidationInputError("无效概率或非有限的线路风险参数。")
     if top_k is not None:
         selected = sorted(probs, reverse=True)[: min(top_k, len(probs))]
     else:
         selected = probs
 
-    base_prob = sum(selected) / len(selected)
+    base_prob = fsum(selected) / len(selected)
     voltage_coeff = ((voltage_kv / 10.0) if use_voltage_coeff else 1.0) * severity_multiplier
-    hist_coeff = (1.0 + min(max(historical_fault_count, 0), HIST_FAULT_CAP) * hist_slope) if use_hist_coeff else 1.0
+    hist_coeff = (
+        (1.0 + min(max(historical_fault_count, 0), HIST_FAULT_CAP) * hist_slope) if use_hist_coeff else 1.0
+    )
 
-    risk_score = round(base_prob * voltage_coeff * hist_coeff, 4)
+    raw_score = base_prob * voltage_coeff * hist_coeff
     exposed_towers = sum(1 for p in probs if p >= expose_threshold)
 
     return {
-        "tower_prob_mean": round(sum(probs) / len(probs), 4),
-        "base_prob": round(base_prob, 4),
-        "voltage_coeff": round(voltage_coeff, 4),
-        "hist_coeff": round(hist_coeff, 4),
-        "risk_score": risk_score,
-        "risk_level": classify_risk_level(risk_score),
+        "tower_prob_mean": fsum(probs) / len(probs),
+        "base_prob": base_prob,
+        "voltage_coeff": voltage_coeff,
+        "hist_coeff": hist_coeff,
+        "raw_risk_score": raw_score,
+        "risk_score": round(raw_score, 4),
+        "risk_level": classify_risk_level(raw_score),
         "exposed_towers": exposed_towers,
         "tower_count": len(probs),
     }
@@ -101,3 +109,18 @@ def compute_binary_metrics(tp: int, fp: int, fn: int, tn: int) -> dict[str, floa
         "csi": round(csi, 6),
         "hss": round(hss, 6),
     }
+
+
+def verification_metrics(tp: int, fp: int, fn: int, tn: int) -> dict:
+    """Use null for an undefined quotient per 1.1.0. The old helper remains compatible."""
+    values = compute_binary_metrics(tp, fp, fn, tn)
+    values["precision"] = round(tp / (tp + fp), 6) if tp + fp else None
+    for name, denominator in (
+        ("pod", tp + fn),
+        ("far", tp + fp),
+        ("csi", tp + fp + fn),
+        ("hss", (tp + fn) * (fn + tn) + (tp + fp) * (fp + tn)),
+    ):
+        if not denominator:
+            values[name] = None
+    return values

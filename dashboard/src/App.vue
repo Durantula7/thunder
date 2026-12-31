@@ -54,6 +54,11 @@ import { useBoard } from './useBoard'
 import { clock, cn, headText, products, heads, levels, mint, pos, neg } from './data'
 import type { Stroke } from './data'
 const {
+  revision,
+  reloadVersion,
+  applySelection,
+  clearTrial,
+  trialError,
   health,
   capabilities,
   availability,
@@ -296,6 +301,9 @@ const palette: Record<string, string> = {
   yellow: '#f3d552',
   blue: '#5aafff',
 }
+const displayedVerification = computed(() =>
+  trialError.value ? null : trial.value ? trial.value.verification : forecast.value?.verification,
+)
 const riskRow = computed(() => risk.value?.rank.find((r) => r.line_id === line.value))
 const rankEl = ref<HTMLDivElement>()
 const topRows = computed(() =>
@@ -369,7 +377,6 @@ watch(detail, (v) => {
 })
 const recordEl = ref<HTMLDivElement>()
 function openAssistant() {
-  pause()
   assistant.value = true
 }
 function closeModal() {
@@ -482,7 +489,7 @@ function formatRate(n: number | null | undefined) {
           <span class="light" :class="{ warn: waiting || loadError }"></span
           ><strong>{{
             waiting
-              ? '断流 · 等待数据'
+              ? (waiting === 'frame' ? '等待下一帧' : '断流 · 等待数据')
               : loadError
                 ? '数据不可用'
                 : loading
@@ -555,7 +562,9 @@ function formatRate(n: number | null | undefined) {
             </button>
           </div>
           <select aria-label="预报时段" v-model.number="head">
-            <option v-for="h in heads[product]" :value="h - 1">{{ headText(product, h - 1) }}</option>
+            <option v-for="h in heads[product]" :value="h - 1">
+              {{ headText(product, h - 1) }}
+            </option>
           </select>
         </div>
         <div v-else class="flex windowText">
@@ -578,9 +587,10 @@ function formatRate(n: number | null | undefined) {
           <ArrowUpRight class="diag" />
           <div class="k-label"><component :is="card.icon" />{{ card.name }}</div>
           <div class="k-number">
-            <Roll :value="loading || loadError ? null : card.num" :decimals="card.decimal" /><span>{{
-              card.unit
-            }}</span>
+            <Roll
+              :value="loading || loadError ? null : card.num"
+              :decimals="card.decimal"
+            /><span>{{ card.unit }}</span>
           </div>
           <Spark v-if="!forecastMode && !loading" :values="sparks[i]" :color="card.c" />
           <small class="unreleased" v-if="forecastMode && i < 4 && !forecast">{{
@@ -604,10 +614,18 @@ function formatRate(n: number | null | undefined) {
             <div class="row chartNote">
               <span>{{ kind ? '峰值电流 (kA)' : '落雷次数 (次)' }}</span
               ><span v-if="kind"
-                ><i :style="{ background: pos }" />正闪　<i :style="{ background: neg }" />负闪</span
+                ><i :style="{ background: pos }" />正闪　<i
+                  :style="{ background: neg }"
+                />负闪</span
               ><span v-else>时间 → 每 15 分钟</span>
             </div>
-            <Trend :values="trend" :kind="kind" :index="currentIndex" :scale="scale" @select="jump" />
+            <Trend
+              :values="trend"
+              :kind="kind"
+              :index="currentIndex"
+              :scale="scale"
+              @select="jump"
+            />
           </section>
           <section class="panel polar">
             <div class="row">
@@ -701,7 +719,7 @@ function formatRate(n: number | null | undefined) {
                     }"
                   ></div>
                 </div>
-                <b>{{ risk ? l.value.toFixed(3) : cn(l.value) }}</b>
+                <b>{{ risk ? l.value.toFixed(4) : cn(l.value) }}</b>
               </button>
               <div v-if="!topRows.length" class="emptyText">该窗口暂无落雷</div>
             </div>
@@ -864,14 +882,20 @@ function formatRate(n: number | null | undefined) {
           <section v-else class="panel verify">
             <h2><ShieldCheck />预测校验</h2>
             <div v-if="!forecast" class="noForecast">
-              <p class="missing"><CloudOff />{{ pending ? '正在载入预测' : reason || '暂无帧数据' }}</p>
+              <p class="missing">
+                <CloudOff />{{ pending ? '正在载入预测' : reason || '暂无帧数据' }}
+              </p>
               <template v-if="evaluation">
                 <div class="row modelTitle">
-                  <b>模型测试集表现</b><small>{{ review.version }}</small>
+                  <b>离线测试集表现</b><small>{{ review.version }}</small>
                 </div>
                 <div
                   class="scores"
-                  v-for="(n, k) in { POD: evaluation.pod, FAR: evaluation.far, CSI: evaluation.csi }"
+                  v-for="(n, k) in {
+                    POD: evaluation.pod,
+                    FAR: evaluation.far,
+                    CSI: evaluation.csi,
+                  }"
                   :key="k"
                 >
                   <span>{{ k }}</span>
@@ -886,7 +910,7 @@ function formatRate(n: number | null | undefined) {
                 {{ trial ? '试算阈值' : '发布阈值' }}
                 {{ formatRate(trial?.threshold ?? forecast.threshold) }}
               </p>
-              <div class="metrics" v-if="trial?.verification || forecast.verification">
+              <div class="metrics" v-if="displayedVerification">
                 <div
                   v-for="([k, label], i) in [
                     ['tp', '命中'],
@@ -900,23 +924,30 @@ function formatRate(n: number | null | undefined) {
                   <span>{{ label }}</span
                   ><strong>{{
                     i < 3
-                      ? (trial?.verification ?? forecast.verification)?.[k as 'tp']
-                      : formatRate((trial?.verification ?? forecast.verification)?.[k as 'pod'])
+                      ? displayedVerification?.[k as 'tp']
+                      : formatRate(displayedVerification?.[k as 'pod'])
                   }}</strong>
                 </div>
               </div>
-              <p v-else>标签缺失，暂不可校验</p>
+              <p v-else>
+                {{
+                  trialError
+                    ? '试算失败 · ' + trialError
+                    : (trial ? trial.reason : forecast.verification_reason) ||
+                      '标签缺失，暂不可校验'
+                }}
+              </p>
               <div class="row" v-if="!offline">
                 <input type="range" v-model.number="limit" min="0" max="1" step=".01" /><button
                   @click="verify(limit)"
                 >
                   试算 {{ formatRate(limit) }}</button
-                ><button @click="trial = undefined"><RotateCcw /></button>
+                ><button @click="clearTrial" aria-label="重置试算"><RotateCcw /></button>
               </div>
               <p v-if="riskRow">
                 {{ line }}　{{ levels[riskRow.risk_level] }}色　{{
                   riskRow.risk_score.toFixed(4)
-                }}　暴露 {{ riskRow.exposed_towers }} 基
+                }}　暴露 {{ riskRow.exposed_towers }} 基　按原分定级
               </p>
               <p v-if="cellStats">格点概率 {{ formatRate(cellStats.prob_max) }}</p>
             </template>
@@ -929,11 +960,15 @@ function formatRate(n: number | null | undefined) {
             <div class="sourceCells">
               <div><span>空间分辨率</span><b>2 km</b></div>
               <div><span>帧间隔</span><b>15 min</b></div>
-              <div><span>数据版本</span><b>教学包 v2</b></div>
+              <div>
+                <span>数据版本</span
+                ><b class="releaseVersion" :title="meta?.version">{{ meta?.version || '—' }}</b>
+              </div>
             </div>
             <div class="sourceNote">
-              <i></i>虚拟时间　/　{{ offline ? '离线快照' : demo ? '历史实况回放' : '脱敏样本' }}　/　65
-              × 71 格点
+              <i></i>虚拟时间　/　{{
+                offline ? '离线快照' : demo ? '历史实况回放' : '脱敏样本'
+              }}　/　65 × 71 格点
             </div>
           </section>
         </aside>
@@ -1015,9 +1050,12 @@ function formatRate(n: number | null | undefined) {
           >
             {{ clock(cursor) }} · {{ cn(summaries[cursor].count) }} 次
           </div>
-          <span class="tick" v-for="n in ticks" :style="{ left: Math.min(1, n / 95) * 100 + '%' }">{{
-            n === 96 ? '23:45' : clock(n)
-          }}</span>
+          <span
+            class="tick"
+            v-for="n in ticks"
+            :style="{ left: Math.min(1, n / 95) * 100 + '%' }"
+            >{{ n === 96 ? '23:45' : clock(n) }}</span
+          >
           <input
             type="range"
             aria-label="时间轴"
@@ -1051,7 +1089,7 @@ function formatRate(n: number | null | undefined) {
     </main>
     <div class="notice" v-if="notice || loading || loadError">
       {{ notice || loadError || '正在读取落雷记录…'
-      }}<button v-if="loadError" @click="init">重试</button>
+      }}<button v-if="loadError" @click="init(false)">重试</button>
     </div>
     <Transition name="metricReveal">
       <MetricDetail
@@ -1075,7 +1113,11 @@ function formatRate(n: number | null | undefined) {
       />
     </Transition>
     <Transition name="metricReveal">
-      <div class="shade" v-if="about || detail || showLevel || showRanking" @click.self="closeModal">
+      <div
+        class="shade"
+        v-if="about || detail || showLevel || showRanking"
+        @click.self="closeModal"
+      >
         <section class="modal">
           <div class="row">
             <h2>
@@ -1103,7 +1145,9 @@ function formatRate(n: number | null | undefined) {
           </div>
           <div v-if="showRanking" class="ranking-modal">
             <p>
-              {{ day }}　{{ risk ? '按线路风险分排序' : '按入格落雷次数排序' }}　·　点击一行在地图中定位
+              {{ day }}　{{
+                risk ? '按线路风险分排序' : '按入格落雷次数排序'
+              }}　·　点击一行在地图中定位
             </p>
             <div class="event-head">
               <span>排名</span><span>{{ history ? '格点编号' : '线路编号' }}</span
@@ -1146,8 +1190,8 @@ function formatRate(n: number | null | undefined) {
               2 km 抽象格网，北向上。线路按主方向投影距离示意。X 从西向东、Y
               从南向北，坐标为格心距研究域西南角的公里数。Z
               柱高按格内实况次数的平方根或预测概率线性绘制。柱图底色可平滑，悬停显示实际值。格柱漂浮只平移柱体，不改变柱长或峰值。3D
-              地形保留 2 × 2 km 的方格，平滑模式用斜面连接相邻格顶，右侧色阶表示静态读数。2D 热力与 3D
-              地形可选择平滑密度或单格次数。平滑密度按邻格高斯加权，以当前窗口最高密度为
+              地形保留 2 × 2 km 的方格，平滑模式用斜面连接相邻格顶，右侧色阶表示静态读数。2D 热力与
+              3D 地形可选择平滑密度或单格次数。平滑密度按邻格高斯加权，以当前窗口最高密度为
               100%，按立方根缩放，周围格子可能因平滑出现高度。单格次数使用实际落雷次数，零值格不升起。预测地形只显示原始概率。数值阈值取标尺上限的百分比，波浪起伏只在平滑密度模式下演示，颜色和数值按静态密度计算，起伏不代表雷暴移动。单格峰值始终来自原始数据，位置可能与平滑密度峰值不同。雷电脉冲循环标记窗口内代表落雷，光效与分叉路径仅作示意，不表示新增事件或真实闪道。二维视图固定北向上，三维视图可点指北针复位。风险表示线路走廊暴露程度，不能用于单塔定位或作业决策。
             </p>
             <p>
@@ -1157,7 +1201,8 @@ function formatRate(n: number | null | undefined) {
             </p>
             <p v-if="health">查询服务 {{ health.status }}　接口 {{ health.contract_version }}</p>
             <p v-if="availability">
-              可用观测 {{ availability.observation_frames.length }} 帧　已发布 {{ today.length }} 个产品
+              可用观测 {{ availability.observation_frames.length }} 帧　已发布
+              {{ today.length }} 个产品
             </p>
             <p v-if="capabilities">支持能力　{{ capabilities.supported.join('、') }}</p>
           </div>
@@ -1217,7 +1262,13 @@ function formatRate(n: number | null | undefined) {
       :time="time"
       :product="product"
       :head="head"
-      :can-report="!!forecast"
+      :can-report="!!forecast && !pending && !history"
+      :available="!loading && !loadError"
+      :history="history"
+      :revision="revision"
+      :playing="playing"
+      @locate="applySelection"
+      @stale="reloadVersion"
       @close="assistant = false"
     />
   </div>

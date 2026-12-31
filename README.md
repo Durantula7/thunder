@@ -12,6 +12,26 @@
 
 > 旧版说明中的“A=M1+M4、B=M2+M5、C=M3+M6+公共底座”以及 `docs/COLLABORATION_GUIDE.md`、`docs/contracts/API_AND_DATA_CONTRACTS.md` 中的旧接口/旧分工属于初始底座遗留，**以 PDF 三人开发指南和后续 C 的接口 1.1.0 落地为准**。
 
+## C 侧 1.1.0 与 M6 雷电智能体
+
+从仓库根目录启动，建议使用独立的 Python 3.11 环境和 Node 22。正式应用入口为 `server.main:app`，同源提供大屏、32 个 API 操作、历史回放和智能问答。默认规则模式不向外部模型发送请求。
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -c deploy/constraints-py311.txt -e ".[m6,dev]"
+npm --prefix dashboard ci
+npm --prefix dashboard run build
+python -m server.release check
+python -m uvicorn server.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-access-log
+```
+
+打开 [大屏](http://127.0.0.1:8000/) 和 [服务状态](http://127.0.0.1:8000/api/health)。首次读取 `artifacts/202606-v1/`。可在项目根目录的 `.env` 设置 `THUNDER_RAW_DATA_DIR` 指向课程 CSV 实况目录。没有数据时仍可查看接口文档、健康状态，或用隔离的合成数据执行 `python -m pytest -q tests/server tests/m6`。服务不会自动挂载测试数据。
+
+- [本地运行、Docker、模型配置、备份与回退](deploy/README.md)
+- [实施记录与待验项](docs/M6与C侧1.1.0实施与验收记录.md)
+- [架构设计](docs/M6与C侧1.1.0最终架构设计方案.md) · [接口验收矩阵](docs/contracts/M6与C侧1.1.0接口验收矩阵.md) · [OpenAPI](docs/contracts/openapi.json)
+
 ## B 已实现（`feat/b-data-models`）
 
 - M1：8 个 CSV schema/哈希/字段/外键/脱敏策略校验（**46 项全部 PASS**，含 3 项脱敏检查）、15 min 格点场重建、数据审计、4 张 EDA 图、5/15/30 分钟对比；`data_check.md` 含校验命令与问题记录，`data_audit.md` 含与 PPT/任务书示例口径的差异说明；
@@ -32,7 +52,7 @@ python scripts/b_publish_and_report.py --version 202606-v1
 python scripts/04_ppt5_verify.py
 python scripts/05_train_ppt5_aux.py --steps 956 --seeds 42 2026
 python scripts/04_ppt5_verify.py
-python -m pytest tests -q
+python -m pytest tests/test_b_pipeline.py tests/test_ppt5.py -q
 ```
 
 > 新增/更新报告：`results/ppt5_report.md`、`results/ppt5_coverage.json`、`results/ppt5_count_intensity.md/.json`、`results/ppt5_dfl_bins.json`；两个 Notebook 已执行并保存输出。
@@ -44,11 +64,11 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
 Copy-Item .env.example .env
-pytest -v
+python -m pytest -v tests/test_core_utils.py tests/test_backend_routes.py
 uvicorn backend.app:app --reload --host 127.0.0.1 --port 8000
 ```
 
-启动后访问占位页 `http://127.0.0.1:8000/` 与 Swagger UI `http://127.0.0.1:8000/docs`。该 FastAPI 网关目前仍为旧底座 Mock；C 将按 PDF 提供 `server/main.py`、接口 1.1.0、A 的 replay router 与静态大屏挂载。
+旧网关的 Swagger UI 位于 `http://127.0.0.1:8000/docs`。默认保留 0.1 Mock 协议。安装 M6 依赖并显式设置 `THUNDER_PROVIDER_MODE=m6` 后，旧问答入口可调用单轮适配器。新大屏使用上面的 1.1.0 服务，两者分开启动。
 
 ## 文档
 

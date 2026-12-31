@@ -125,3 +125,69 @@ def validate_product_head(product: str, head_idx: int) -> str:
             f"产品线 '{product}' 的 head 索引 {head_idx} 越界，合法范围为 0..{len(head_names) - 1}。"
         )
     return head_names[head_idx]
+
+
+# The 1.1.0 product codes are intentionally separate from the legacy aliases.
+HEAD_COUNTS = {"near": 2, "h1x24": 24, "h3x8": 8}
+
+
+def parse_event_time(value: str | datetime) -> datetime:
+    """Parse a virtual local timestamp without silently dropping milliseconds."""
+    from zoneinfo import ZoneInfo
+
+    from thunder.exceptions import ThunderError
+
+    try:
+        if isinstance(value, datetime):
+            parsed = value
+        else:
+            text = value.strip()
+            if len(text) < 16 or text[10] not in ("T", " "):
+                raise ValueError
+            parsed = datetime.fromisoformat(text.removesuffix("Z") + ("+00:00" if text.endswith("Z") else ""))
+        if parsed.tzinfo is not None:
+            parsed = parsed.astimezone(ZoneInfo("Asia/Shanghai")).replace(tzinfo=None)
+        return parsed
+    except (ValueError, TypeError, AttributeError, OverflowError) as exc:
+        raise ThunderError(
+            "时间非法，请提供完整日期和时刻，例如 2026-06-15T12:45:00。",
+            code="INVALID_INPUT",
+            status_code=422,
+        ) from exc
+
+
+def check_head(product: str, head: int) -> None:
+    from thunder.exceptions import ThunderError
+
+    if product not in HEAD_COUNTS:
+        raise ThunderError("产品仅支持 near、h1x24、h3x8。", code="INVALID_INPUT", status_code=422)
+    if type(head) is not int or not 0 <= head < HEAD_COUNTS[product]:
+        raise ThunderError(
+            f"{product} 的预报头须为 0 至 {HEAD_COUNTS[product] - 1}。", code="INVALID_INPUT", status_code=422
+        )
+
+
+def forecast_window(time: str | datetime, product: str, head: int) -> dict:
+    """Derive the validity interval from the issue frame, never from wall time."""
+    from thunder.config import TIME_MAX_EXCLUSIVE
+    from thunder.exceptions import ThunderError
+
+    check_head(product, head)
+    requested = parse_event_time(time)
+    if not TIME_ORIGIN <= requested < TIME_MAX_EXCLUSIVE:
+        raise ThunderError("起报时刻须在 2026 年 6 月内。", code="INVALID_INPUT", status_code=422)
+    frame_id = (requested - TIME_ORIGIN) // timedelta(seconds=FRAME_SECONDS)
+    frame = TIME_ORIGIN + timedelta(seconds=frame_id * FRAME_SECONDS)
+    width = (1, 3)[head] if product == "near" else 1 if product == "h1x24" else 3
+    start = frame if product == "near" else frame + timedelta(hours=width * head)
+    return {
+        "requested_time": requested.isoformat(
+            timespec="milliseconds" if requested.microsecond else "seconds"
+        ),
+        "frame_id": frame_id,
+        "frame_time": frame.isoformat(),
+        "product": product,
+        "head": head,
+        "valid_start": start.isoformat(),
+        "valid_end": (start + timedelta(hours=width)).isoformat(),
+    }
