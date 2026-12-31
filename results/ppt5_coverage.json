@@ -1,0 +1,265 @@
+{
+  "generated_at": "2026-12-31T11:03:14+08:00",
+  "title": "PPT 第 5 章覆盖核验（B / M3）",
+  "scope": "Transformer 因果编码器（演示/核验模块）、Swin 窗口/移位/patch merging、4 专家 top-2 MoE、BCE/加权BCE/Focal/Dice/Tversky/Brier/DFL/NB/Gamma 损失",
+  "transformer": {
+    "ok": true,
+    "checks": {
+      "two_layer_four_head_shapes": true,
+      "head_dim_32": true,
+      "ffn_hidden_4d": true,
+      "all_layers_causal_rows_sum_1": true,
+      "all_layers_future_weights_zero": true,
+      "single_frame_81_tokens": true
+    },
+    "config": {
+      "d_model": 128,
+      "num_heads": 4,
+      "head_dim": 32,
+      "num_layers": 2,
+      "ffn_hidden": 512,
+      "grid_size": 72,
+      "patch_size": 8,
+      "patches_per_frame": 81,
+      "tokens_t24": 1944,
+      "parameters_t2": 638848
+    },
+    "single_frame": {
+      "tokens": [
+        1,
+        81,
+        128
+      ],
+      "n_tokens": 81,
+      "attn_shape": [
+        1,
+        4,
+        81,
+        81
+      ],
+      "row_sum_max_abs_error": 2.384185791015625e-07,
+      "future_weight_max_abs": 0.0
+    },
+    "layers": [
+      {
+        "layer": 0,
+        "shape": [
+          1,
+          4,
+          162,
+          162
+        ],
+        "row_sum_max_abs_error": 2.384185791015625e-07,
+        "future_weight_max_abs": 0.0,
+        "row_sum_ok": true,
+        "future_zero_ok": true
+      },
+      {
+        "layer": 1,
+        "shape": [
+          1,
+          4,
+          162,
+          162
+        ],
+        "row_sum_max_abs_error": 2.384185791015625e-07,
+        "future_weight_max_abs": 0.0,
+        "row_sum_ok": true,
+        "future_zero_ok": true
+      }
+    ],
+    "tokens_shape": [
+      1,
+      162,
+      128
+    ]
+  },
+  "swin": {
+    "ok": true,
+    "checks": {
+      "window_partition_shape": true,
+      "window_reverse_roundtrip": true,
+      "shift_roundtrip": true,
+      "shift_mask_shape": true,
+      "shift_mask_has_blocked_and_zero": true,
+      "patch_merging_chain": true,
+      "pad_65x71_to_72": true,
+      "patches_72_with_8": true
+    },
+    "window_shape": [
+      18,
+      36,
+      48
+    ],
+    "shift_mask_shape": [
+      9,
+      36,
+      36
+    ],
+    "patch_merging_chain": [
+      [
+        1,
+        8,
+        8,
+        192
+      ],
+      [
+        1,
+        4,
+        4,
+        384
+      ],
+      [
+        1,
+        2,
+        2,
+        768
+      ]
+    ],
+    "window_attention_relative_bias_table": [
+      121,
+      4
+    ]
+  },
+  "moe": {
+    "ok": true,
+    "checks": {
+      "four_experts_top2": true,
+      "gate_softmax_rows_sum_1": true,
+      "top2_weights_renormalized": true,
+      "aux_formula_matches": true,
+      "aux_backprop_to_gate": true,
+      "task_backprop_to_experts": true
+    },
+    "aux_loss": 0.999905,
+    "gate_row_sum_max_abs_error": 1.1920928955078125e-07,
+    "top2_weight_sum_max_abs_error": 5.960464477539063e-08,
+    "aux_formula_abs_error": 0.0,
+    "expert_load": [
+      0.2344,
+      0.2422,
+      0.2812,
+      0.2422
+    ]
+  },
+  "losses": {
+    "bce": {
+      "ok": true,
+      "formula_error_vs_torch": 0.0,
+      "gradient_max_abs_error_vs_p_minus_y": 4.656612873077393e-10,
+      "value": 0.787061
+    },
+    "weighted_bce": {
+      "ok": true,
+      "pos_weight": 5.0,
+      "value": 3.465736,
+      "expected": 3.465736
+    },
+    "focal": {
+      "ok": true,
+      "formula_abs_error": 0.0,
+      "gamma0_alpha0_5_vs_half_bce_abs_error": 0.0
+    },
+    "dice_tversky": {
+      "ok": true,
+      "dice_loss_perfect_pred": 0.0,
+      "dice_loss": 0.28399,
+      "tversky_half_half_loss": 0.28399,
+      "tversky_0_82_0_18_loss": 0.29725,
+      "tversky_0_18_0_82_loss": 0.270221,
+      "tversky_bce_reference_config": {
+        "alpha": 0.82,
+        "beta": 0.18,
+        "pos_weight": 5.0,
+        "loss": 2.465845
+      },
+      "dice_bce_dice_weight_0_5_loss": 0.795915
+    },
+    "brier": {
+      "ok": true,
+      "brier": 0.25980412,
+      "reliability": 0.11438325,
+      "resolution": 0.02004356,
+      "uncertainty": 0.16546444,
+      "identity_error": 5.551115123125783e-17,
+      "n_groups": 101,
+      "base_rate": 0.20925,
+      "direct_brier": 0.25980412
+    },
+    "dfl": {
+      "ok": true,
+      "n_bins": 33,
+      "n_edges": 34,
+      "log_bin_start_edge": 10.5,
+      "max_edge": 400.0,
+      "centers_0_to_10": [
+        0.0,
+        1.0,
+        2.0,
+        3.0,
+        4.0,
+        5.0,
+        6.0,
+        7.0,
+        8.0,
+        9.0,
+        10.0
+      ],
+      "empty_bins_on_toy": 16,
+      "loss": 4.044019,
+      "manual_loss": 4.044019,
+      "expected_count_shape": [
+        2,
+        5
+      ]
+    },
+    "negative_binomial": {
+      "ok": true,
+      "formula_max_abs_error": 0.0,
+      "poisson_limit_max_abs_error_at_alpha_1e7": 1.9e-07
+    },
+    "gamma": {
+      "ok": true,
+      "sufficient_stats_formula_abs_error": 0.0,
+      "manual_nll": 5.235566,
+      "computed_nll": 5.235566,
+      "smooth_l1_aux_n_ge_2": 0.008572,
+      "smooth_l1_returns_zero_when_no_n_ge_2": true
+    },
+    "ok": true
+  },
+  "official_brier_decomposition": {
+    "ok": true,
+    "model_version": "near-baseline-seed42-compact_cpu",
+    "split": "test",
+    "frames": 349,
+    "heads": [
+      {
+        "brier": 0.01433926,
+        "reliability": 0.0007135,
+        "resolution": 0.00303739,
+        "uncertainty": 0.01666314,
+        "identity_error": 1.734723475976807e-18,
+        "n_groups": 463,
+        "base_rate": 0.01695046,
+        "head": 0,
+        "head_name": "h0_0_1h",
+        "raw_brier": 0.01396594
+      },
+      {
+        "brier": 0.03330652,
+        "reliability": 0.00406555,
+        "resolution": 0.00933184,
+        "uncertainty": 0.03857281,
+        "identity_error": 6.938893903907228e-18,
+        "n_groups": 1776,
+        "base_rate": 0.04018788,
+        "head": 1,
+        "head_name": "h1_0_3h",
+        "raw_brier": 0.03000708
+      }
+    ],
+    "note": "官方 near 校准概率的 Murphy 分解，仅作诊断；不用于调参/再校准。"
+  },
+  "ok": true
+}

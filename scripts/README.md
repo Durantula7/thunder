@@ -9,8 +9,10 @@
 | `scripts/01_data_check.py` | M1 | **B** | 已实现 | 8 个 CSV 哈希/字段/规模校验、格点场重建、数据审计、4 张 EDA 图、5/15/30 min 对比 |
 | `scripts/etl_parquet_duckdb.py` | M2 | **B** | 已实现 | 30 个日期分区 + 7 表 Parquet、DuckDB 视图、逐帧逐格对账、质量门/血缘；汇总 A/C 交接 |
 | `scripts/02_train_model.py` | M3 | **B** | 已实现 | 三产品 official 基线（Swin-V2 风格 + 局部 MoE）训练、val 校准/阈值、冻结 test、全量推理与发布 |
-| `scripts/03_train_experiment.py` | M3 | **B** | 已实现 | `near` 去 MoE / Focal 单变量对照、双种子复验，更新消融报告/指标/图件 |
-| `scripts/b_publish_and_report.py` | M1–M3 | **B** | 已实现 | 校验 official runs，生成 M3 报告，原子发布 `artifacts/<version>/`，刷新 M2 汇总报告 |
+| `scripts/03_train_experiment.py` | M3 | **B** | 已实现 | `near` 去 MoE / Focal / 加权 BCE / Tversky+BCE / Dice+BCE 单变量对照、双种子复验（`--variants` 可筛选），更新消融报告/指标/图件；`h1x24`/`h3x8` 双种子复验 |
+| `scripts/04_ppt5_verify.py` | M3（PPT 第 5 章） | **B** | 已实现 | 核验 2 层 4 头 Transformer 因果掩码、Swin/MoE、BCE/加权BCE/Focal/Dice/Tversky/Brier/DFL/NB/Gamma 数值性质；写 `results/ppt5_coverage.json` 与 `results/ppt5_report.md` |
+| `scripts/05_train_ppt5_aux.py` | M3（PPT 第 5 章 P37–P38） | **B** | 已实现 | 重建 near 次数/强度目标，训练 `dfl_gamma` vs `nb_gamma` 辅助头双种子对照；写 `results/ppt5_count_intensity.md/.json`、`results/ppt5_dfl_bins.json`、`results/ppt5_runs/` |
+| `scripts/b_publish_and_report.py` | M1–M3 | **B** | 已实现 | 校验 official runs，生成 M3 报告，原子发布 `artifacts/<version>/`，刷新 M2 汇总报告与 `ppt5_report.md` |
 | `scripts/04_line_risk.py` | M4 线路计算 | C | 待 C 实现 | 官方风险分、逐塔依据、敏感性与红橙命中诊断（A 只负责 M4 界面） |
 | `scripts/agent_tools.py` | M6 | C | 待 C 实现 | 7 个受控纯 Python 工具封装与 `ToolInputError` 护栏 |
 | `scripts/lightning_agent.py` | M6 | C | 待 C 实现 | LangGraph 主子图、规划器、会话/报告与评测入口 |
@@ -23,4 +25,7 @@ python scripts/etl_parquet_duckdb.py
 python scripts/02_train_model.py
 python scripts/03_train_experiment.py
 python scripts/b_publish_and_report.py --version 202606-v1
+python scripts/04_ppt5_verify.py
+python scripts/05_train_ppt5_aux.py --steps 956 --seeds 42 2026
+python scripts/04_ppt5_verify.py
 ```

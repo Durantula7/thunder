@@ -1,0 +1,759 @@
+{
+  "run_id": "near__weighted_bce__seed42",
+  "product": "near",
+  "variant": "weighted_bce",
+  "changed_variable": "损失由普通 BCE 改为加权 BCE（pos_weight=5）",
+  "seed": 42,
+  "official": false,
+  "model_version": "near-weighted_bce-seed42-compact_cpu",
+  "model_preset": "compact_cpu",
+  "model_config": {
+    "name": "compact_cpu",
+    "in_channels": 24,
+    "time_steps": 24,
+    "pad_to": 72,
+    "stem_stride": 4,
+    "stem_channels": 16,
+    "embed_dim": 48,
+    "depths": [
+      2,
+      2
+    ],
+    "windows": [
+      6,
+      3
+    ],
+    "num_heads": [
+      4,
+      4
+    ],
+    "mlp_ratio": 2.0,
+    "use_moe": true,
+    "num_experts": 4,
+    "moe_top_k": 2,
+    "moe_alpha": 0.01,
+    "moe_blocks": [
+      [
+        1
+      ],
+      [
+        1
+      ]
+    ],
+    "dropout": 0.0,
+    "decoder_channels": 48,
+    "use_cosine_attention": true,
+    "aux_task": null
+  },
+  "device": "cpu",
+  "precision": "fp32",
+  "num_workers": 0,
+  "parameter_count": 423974,
+  "moe_layer_count": 2,
+  "batch_size": 2,
+  "learning_rate": 0.001,
+  "weight_decay": 0.01,
+  "moe_aux_weight": 0.01,
+  "focal_gamma": null,
+  "focal_alpha": null,
+  "loss_params": {
+    "variant": "weighted_bce",
+    "pos_weight": 5.0,
+    "tversky_alpha": null,
+    "tversky_beta": null,
+    "tversky_weight": null,
+    "dice_weight": null
+  },
+  "train_seconds": 126.227,
+  "inference_ms_per_frame": 28.099,
+  "steps": 956,
+  "steps_per_epoch": 956,
+  "history": [
+    {
+      "epoch": 1,
+      "steps": 956,
+      "loss_mean": 0.277682,
+      "bce_mean": 0.267477,
+      "aux_mean": 1.020449,
+      "lr_end": 5e-05,
+      "elapsed_sec": 126.227
+    }
+  ],
+  "thresholds": [
+    0.046243,
+    0.047619
+  ],
+  "calibration_methods": [
+    "isotonic",
+    "isotonic"
+  ],
+  "calibration_comparison": {
+    "fit_split": "val",
+    "fit_frames": 334,
+    "comparison_metric": "val Brier (primary), val ECE (secondary), method name (tie)",
+    "subsample_max_samples": 300000,
+    "heads": [
+      {
+        "head": 0,
+        "head_name": "h0_0_1h",
+        "val_positive_rate": 0.003699,
+        "platt": {
+          "brier": 0.003664,
+          "ece": 0.000637
+        },
+        "isotonic": {
+          "brier": 0.003624,
+          "ece": 0.00024
+        },
+        "selected": "isotonic",
+        "threshold": 0.046243,
+        "threshold_selection": {
+          "selection_metric": "csi_val",
+          "val_metrics": {
+            "tp": 576,
+            "fp": 7196,
+            "fn": 5126,
+            "tn": 1528512,
+            "pod": 0.101017,
+            "far": 0.925888,
+            "csi": 0.044658,
+            "hss": 0.081579,
+            "precision": 0.074112
+          },
+          "candidates_scanned": 223,
+          "tie_break": "CSI desc, HSS desc, |thr-0.5| asc, thr asc"
+        }
+      },
+      {
+        "head": 1,
+        "head_name": "h1_0_3h",
+        "val_positive_rate": 0.010645,
+        "platt": {
+          "brier": 0.01038,
+          "ece": 0.002049
+        },
+        "isotonic": {
+          "brier": 0.010209,
+          "ece": 6.8e-05
+        },
+        "selected": "isotonic",
+        "threshold": 0.047619,
+        "threshold_selection": {
+          "selection_metric": "csi_val",
+          "val_metrics": {
+            "tp": 6926,
+            "fp": 111356,
+            "fn": 9483,
+            "tn": 1413645,
+            "pod": 0.422085,
+            "far": 0.941445,
+            "csi": 0.054209,
+            "hss": 0.085749,
+            "precision": 0.058555
+          },
+          "candidates_scanned": 239,
+          "tie_break": "CSI desc, HSS desc, |thr-0.5| asc, thr asc"
+        }
+      }
+    ]
+  },
+  "val_macro": {
+    "csi": 0.049426,
+    "pod": 0.258219,
+    "far": 0.931663,
+    "hss": 0.083752,
+    "precision": 0.068337,
+    "pr_auc": 0.04372,
+    "brier": 0.006916,
+    "ece": 0.000154
+  },
+  "test_macro": {
+    "csi": 0.193835,
+    "pod": 0.774263,
+    "far": 0.791972,
+    "hss": 0.291749,
+    "precision": 0.208029,
+    "pr_auc": 0.310866,
+    "brier": 0.024069,
+    "ece": 0.013043
+  },
+  "train_macro": null,
+  "metrics": [
+    {
+      "product": "near",
+      "head": 0,
+      "head_name": "h0_0_1h",
+      "model_version": "near-weighted_bce-seed42-compact_cpu",
+      "split": "val",
+      "split_id": "near-val-near-weighted_bce-seed42-compact_cpu",
+      "threshold": 0.046243,
+      "domain": "all_4615",
+      "samples": 1541410,
+      "tp": 538,
+      "fp": 6349,
+      "fn": 5164,
+      "tn": 1529359,
+      "csi": 0.044644,
+      "pod": 0.094353,
+      "far": 0.921882,
+      "hss": 0.081755,
+      "precision": 0.078118,
+      "pr_auc": 0.03191340761704142,
+      "brier": 0.003624,
+      "ece": 0.00024,
+      "calibration": "isotonic",
+      "positive_rate": 0.003699,
+      "mean_prob": 0.003607,
+      "reliability_bins": [
+        {
+          "lo": 0.0,
+          "hi": 0.06666666666666667,
+          "count": 1535433,
+          "confidence": 0.003225,
+          "accuracy": 0.003391
+        },
+        {
+          "lo": 0.06666666666666667,
+          "hi": 0.13333333333333333,
+          "count": 4765,
+          "confidence": 0.086665,
+          "accuracy": 0.067786
+        },
+        {
+          "lo": 0.13333333333333333,
+          "hi": 0.2,
+          "count": 1179,
+          "confidence": 0.157462,
+          "accuracy": 0.137405
+        },
+        {
+          "lo": 0.2,
+          "hi": 0.26666666666666666,
+          "count": 2,
+          "confidence": 0.255545,
+          "accuracy": 0.0
+        },
+        {
+          "lo": 0.26666666666666666,
+          "hi": 0.3333333333333333,
+          "count": 31,
+          "confidence": 0.285714,
+          "accuracy": 0.354839
+        },
+        {
+          "lo": 0.3333333333333333,
+          "hi": 0.4,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.4,
+          "hi": 0.4666666666666667,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.4666666666666667,
+          "hi": 0.5333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.5333333333333333,
+          "hi": 0.6,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.6,
+          "hi": 0.6666666666666666,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.6666666666666666,
+          "hi": 0.7333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.7333333333333333,
+          "hi": 0.8,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8,
+          "hi": 0.8666666666666667,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8666666666666667,
+          "hi": 0.9333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.9333333333333333,
+          "hi": 1.0,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        }
+      ],
+      "raw_metrics": {
+        "threshold": 0.046243,
+        "csi": 0.023385,
+        "pod": 0.393546,
+        "far": 0.97574,
+        "hss": 0.039005,
+        "pr_auc": 0.034813181827509296,
+        "brier": 0.00503,
+        "ece": 0.016595
+      }
+    },
+    {
+      "product": "near",
+      "head": 1,
+      "head_name": "h1_0_3h",
+      "model_version": "near-weighted_bce-seed42-compact_cpu",
+      "split": "val",
+      "split_id": "near-val-near-weighted_bce-seed42-compact_cpu",
+      "threshold": 0.047619,
+      "domain": "all_4615",
+      "samples": 1541410,
+      "tp": 6926,
+      "fp": 111356,
+      "fn": 9483,
+      "tn": 1413645,
+      "csi": 0.054209,
+      "pod": 0.422085,
+      "far": 0.941445,
+      "hss": 0.085749,
+      "precision": 0.058555,
+      "pr_auc": 0.05552695190318644,
+      "brier": 0.010209,
+      "ece": 6.8e-05,
+      "calibration": "isotonic",
+      "positive_rate": 0.010645,
+      "mean_prob": 0.010643,
+      "reliability_bins": [
+        {
+          "lo": 0.0,
+          "hi": 0.06666666666666667,
+          "count": 1526299,
+          "confidence": 0.009803,
+          "accuracy": 0.009839
+        },
+        {
+          "lo": 0.06666666666666667,
+          "hi": 0.13333333333333333,
+          "count": 12254,
+          "confidence": 0.083654,
+          "accuracy": 0.081443
+        },
+        {
+          "lo": 0.13333333333333333,
+          "hi": 0.2,
+          "count": 2634,
+          "confidence": 0.139018,
+          "accuracy": 0.133637
+        },
+        {
+          "lo": 0.2,
+          "hi": 0.26666666666666666,
+          "count": 223,
+          "confidence": 0.229065,
+          "accuracy": 0.188341
+        },
+        {
+          "lo": 0.26666666666666666,
+          "hi": 0.3333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.3333333333333333,
+          "hi": 0.4,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.4,
+          "hi": 0.4666666666666667,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.4666666666666667,
+          "hi": 0.5333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.5333333333333333,
+          "hi": 0.6,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.6,
+          "hi": 0.6666666666666666,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.6666666666666666,
+          "hi": 0.7333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.7333333333333333,
+          "hi": 0.8,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8,
+          "hi": 0.8666666666666667,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8666666666666667,
+          "hi": 0.9333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.9333333333333333,
+          "hi": 1.0,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        }
+      ],
+      "raw_metrics": {
+        "threshold": 0.047619,
+        "csi": 0.029751,
+        "pod": 0.926808,
+        "far": 0.970179,
+        "hss": 0.037938,
+        "pr_auc": 0.058623111303211906,
+        "brier": 0.016845,
+        "ece": 0.046367
+      }
+    },
+    {
+      "product": "near",
+      "head": 0,
+      "head_name": "h0_0_1h",
+      "model_version": "near-weighted_bce-seed42-compact_cpu",
+      "split": "test",
+      "split_id": "near-test-near-weighted_bce-seed42-compact_cpu",
+      "threshold": 0.046243,
+      "domain": "all_4615",
+      "samples": 1610635,
+      "tp": 17746,
+      "fp": 61042,
+      "fn": 9555,
+      "tn": 1522292,
+      "csi": 0.200876,
+      "pod": 0.650013,
+      "far": 0.774763,
+      "hss": 0.317363,
+      "precision": 0.225237,
+      "pr_auc": 0.2740340841315777,
+      "brier": 0.01438,
+      "ece": 0.006534,
+      "calibration": "isotonic",
+      "positive_rate": 0.01695,
+      "mean_prob": 0.010417,
+      "reliability_bins": [
+        {
+          "lo": 0.0,
+          "hi": 0.06666666666666667,
+          "count": 1537046,
+          "confidence": 0.004952,
+          "accuracy": 0.006581
+        },
+        {
+          "lo": 0.06666666666666667,
+          "hi": 0.13333333333333333,
+          "count": 45422,
+          "confidence": 0.089877,
+          "accuracy": 0.163005
+        },
+        {
+          "lo": 0.13333333333333333,
+          "hi": 0.2,
+          "count": 23050,
+          "confidence": 0.157588,
+          "accuracy": 0.30295
+        },
+        {
+          "lo": 0.2,
+          "hi": 0.26666666666666666,
+          "count": 198,
+          "confidence": 0.232139,
+          "accuracy": 0.333333
+        },
+        {
+          "lo": 0.26666666666666666,
+          "hi": 0.3333333333333333,
+          "count": 4919,
+          "confidence": 0.285618,
+          "accuracy": 0.555397
+        },
+        {
+          "lo": 0.3333333333333333,
+          "hi": 0.4,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.4,
+          "hi": 0.4666666666666667,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.4666666666666667,
+          "hi": 0.5333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.5333333333333333,
+          "hi": 0.6,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.6,
+          "hi": 0.6666666666666666,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.6666666666666666,
+          "hi": 0.7333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.7333333333333333,
+          "hi": 0.8,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8,
+          "hi": 0.8666666666666667,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8666666666666667,
+          "hi": 0.9333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.9333333333333333,
+          "hi": 1.0,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        }
+      ],
+      "raw_metrics": {
+        "threshold": 0.046243,
+        "csi": 0.08837,
+        "pod": 0.929233,
+        "far": 0.911032,
+        "hss": 0.135647,
+        "pr_auc": 0.3142355807775994,
+        "brier": 0.021383,
+        "ece": 0.037825
+      }
+    },
+    {
+      "product": "near",
+      "head": 1,
+      "head_name": "h1_0_3h",
+      "model_version": "near-weighted_bce-seed42-compact_cpu",
+      "split": "test",
+      "split_id": "near-test-near-weighted_bce-seed42-compact_cpu",
+      "threshold": 0.047619,
+      "domain": "all_4615",
+      "samples": 1610635,
+      "tp": 58159,
+      "fp": 246625,
+      "fn": 6569,
+      "tn": 1299282,
+      "csi": 0.186794,
+      "pod": 0.898514,
+      "far": 0.80918,
+      "hss": 0.266136,
+      "precision": 0.19082,
+      "pr_auc": 0.3476988377223099,
+      "brier": 0.033758,
+      "ece": 0.019552,
+      "calibration": "isotonic",
+      "positive_rate": 0.040188,
+      "mean_prob": 0.020636,
+      "reliability_bins": [
+        {
+          "lo": 0.0,
+          "hi": 0.06666666666666667,
+          "count": 1478053,
+          "confidence": 0.012158,
+          "accuracy": 0.014646
+        },
+        {
+          "lo": 0.06666666666666667,
+          "hi": 0.13333333333333333,
+          "count": 81503,
+          "confidence": 0.085859,
+          "accuracy": 0.260616
+        },
+        {
+          "lo": 0.13333333333333333,
+          "hi": 0.2,
+          "count": 38216,
+          "confidence": 0.13924,
+          "accuracy": 0.378873
+        },
+        {
+          "lo": 0.2,
+          "hi": 0.26666666666666666,
+          "count": 12863,
+          "confidence": 0.229095,
+          "accuracy": 0.572184
+        },
+        {
+          "lo": 0.26666666666666666,
+          "hi": 0.3333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.3333333333333333,
+          "hi": 0.4,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.4,
+          "hi": 0.4666666666666667,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.4666666666666667,
+          "hi": 0.5333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.5333333333333333,
+          "hi": 0.6,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.6,
+          "hi": 0.6666666666666666,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.6666666666666666,
+          "hi": 0.7333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.7333333333333333,
+          "hi": 0.8,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8,
+          "hi": 0.8666666666666667,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8666666666666667,
+          "hi": 0.9333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.9333333333333333,
+          "hi": 1.0,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        }
+      ],
+      "raw_metrics": {
+        "threshold": 0.047619,
+        "csi": 0.100547,
+        "pod": 0.987517,
+        "far": 0.899325,
+        "hss": 0.11842,
+        "pr_auc": 0.38563869165125425,
+        "brier": 0.043817,
+        "ece": 0.0724
+      }
+    }
+  ],
+  "raw_probs_path": null,
+  "test_freeze_path": "C:\\school\\lightening\\thunder\\data\\processed\\runs\\near__weighted_bce__seed42\\test_freeze.json",
+  "run_dir": "C:\\school\\lightening\\thunder\\data\\processed\\runs\\near__weighted_bce__seed42",
+  "generated_at": "2026-12-31T10:40:26+08:00"
+}
