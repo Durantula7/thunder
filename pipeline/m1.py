@@ -179,6 +179,46 @@ def validate_raw_data(force_hash: bool = False) -> dict[str, Any]:
     add("weather:observed_cells", int(w["cell_id"].nunique()) == 1968, int(w["cell_id"].nunique()))
     add("weather:time_range", len(pd.to_datetime(w["time"]).dt.hour.unique()) == 24, "整点范围 00..23")
 
+    # 脱敏策略检查（数据包声明：虚拟时间 2026-06、匿名线路/杆塔/故障编号、脱敏占位单位名、无站点列）
+    anonymous_ids_ok = (
+        bool(lines["line_id"].astype(str).str.fullmatch(r"FDR-\d{2}").all())
+        and bool(faults["line_id"].astype(str).str.fullmatch(r"FDR-\d{2}").all())
+        and bool(towers["line_id"].astype(str).str.fullmatch(r"FDR-\d{2}").all())
+        and bool(lines["line_name"].astype(str).str.fullmatch(r"示范馈线\d{2}").all())
+        and bool(towers["tower_id"].astype(str).str.fullmatch(r"F\d{2}-T\d{4}").all())
+        and bool(faults["fault_id"].astype(str).str.fullmatch(r"FT-\d{4}").all())
+    )
+    placeholder_org_ok = (
+        bool(lines["unit"].astype(str).eq("某供电公司").all())
+        and bool(lines["district"].astype(str).eq("某区域").all())
+    )
+    add(
+        "desensitization:anonymous_ids",
+        anonymous_ids_ok and placeholder_org_ok,
+        "线路/杆塔/故障编号均为匿名规则（FDR-xx / Fxx-Txxxx / FT-xxxx），单位与区域为占位名",
+    )
+    fault_times = pd.to_datetime(faults["fault_time"])
+    virtual_time_ok = (
+        lp["time"].min() >= pd.Timestamp("2026-06-01")
+        and lp["time"].max() < pd.Timestamp("2026-07-01")
+        and str(w["time"].min()).startswith("2026-06")
+        and str(w["time"].max()).startswith("2026-06")
+        and fault_times.min() >= pd.Timestamp("2025-01-01")
+        and fault_times.max() < pd.Timestamp("2026-07-01")
+    )
+    add(
+        "desensitization:time_range",
+        bool(virtual_time_ok),
+        f"落雷/气象均在虚拟 2026-06；故障历史 {fault_times.min()} ~ {fault_times.max()}（<= 2026-06-30）",
+    )
+    forbidden_site_cols = {"station", "site", "station_id", "site_id", "address", "real_name", "real_location"}
+    lightning_cols_lower = {c.lower() for c in expected_columns["lightning_points_202606.csv"]}
+    add(
+        "desensitization:no_site_columns",
+        len(lightning_cols_lower) == 11 and not (lightning_cols_lower & forbidden_site_cols),
+        "落雷明细 11 列，无站点/真实位置/地址列（数据字典口径）",
+    )
+
     # 格点场复算
     counts, max_abs, times = D.build_grid_fields()
     add(
@@ -203,6 +243,7 @@ def validate_raw_data(force_hash: bool = False) -> dict[str, Any]:
     result = {
         "generated_at": now_iso(),
         "scope": "本地校验：原始数据包无官方哈希/脚本/NPZ/split，由 B 自建基线；所有结论仅覆盖本机数据副本。",
+        "command": "python scripts/01_data_check.py",
         "raw_dir": str(C.RAW_DIR),
         "environment": {
             "python": platform.python_version(),
@@ -395,43 +436,65 @@ def make_eda_figures(split: dict[str, Any] | None = None) -> dict[str, str]:
 def write_m1_reports(check: dict[str, Any], stats: dict[str, Any], granularity: dict[str, Any], fig_paths: dict[str, str]) -> None:
     C.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     status = "通过" if check["passed"] else "存在失败项"
+    n_pass = sum(1 for c in check["checks"] if c["ok"])
+    n_total = len(check["checks"])
     lines = [
         "# 数据校验记录（B / M1）",
         "",
         f"- 生成时间：{check['generated_at']}",
         f"- 原始数据目录：`{check['raw_dir']}`",
-        f"- 校验结论：**{status}**（{sum(1 for c in check['checks'] if c['ok'])}/{len(check['checks'])} 项通过）",
+        f"- 校验结论：**{status}**（{n_pass}/{n_total} 项通过）",
         "",
         "> 说明：原始数据包仅提供 8 个 CSV，未附官方 `SHA256SUMS.txt`、`manifest.json`、脚本或 NPZ。下列哈希为 B 自建本地基线，不冒充官方哈希。",
         "",
-        "## 1. 本地文件哈希与行数",
+        "## 1. 校验命令",
+        "",
+        "```powershell",
+        "python scripts/01_data_check.py",
+        "python scripts/01_data_check.py --force-hash   # 强制重算 8 个 CSV 的 SHA256",
+        "python scripts/01_data_check.py --no-figures   # 仅校验与报告，不重绘 EDA 图",
+        "```",
+        "",
+        "- 环境变量 `THUNDER_RAW_DATA_DIR` 可覆盖原始 CSV 目录；默认自动探测仓库 `data/raw/` 或相邻课程目录 `能源信息系统设计综合实践/02_原始数据/`。",
+        f"- 关键输出：`[M1] checks={n_total} passed={n_pass} failed=[]`；机器可读结果见 `results/data_check.json`。",
+        "",
+        "## 2. 本地文件哈希与行数",
         "",
         "| 文件 | 行数 | 大小 (bytes) | SHA256 |",
         "|---|---:|---:|---|",
     ]
     for item in check["hash_manifest"]["files"]:
         lines.append(f"| `{item['name']}` | {item['rows']:,} | {item['size_bytes']:,} | `{item['sha256']}` |")
-    lines += ["", "## 2. 校验明细", "", "| 检查项 | 结果 | 说明 |", "|---|---|---|"]
+    lines += ["", "## 3. 校验明细", "", "| 检查项 | 结果 | 说明 |", "|---|---|---|"]
     for item in check["checks"]:
         detail = item["detail"]
         if not isinstance(detail, str):
             detail = json.dumps(detail, ensure_ascii=False, default=str)
         detail = detail.replace("|", "\\|").replace("\n", " ")
         lines.append(f"| `{item['name']}` | {'PASS' if item['ok'] else 'FAIL'} | {detail.replace('{', '`{').replace('}', '}`') if detail.startswith('{') else detail} |")
+    failed_names = [c["name"] for c in check["checks"] if not c["ok"]]
     lines += [
         "",
-        "## 3. 运行环境",
+        "## 4. 问题记录",
+        "",
+        "- **数据包缺失官方校验物**：课程包 `打包说明.txt` 明确“原始数据仅提供 CSV 文件；不包含脚本、npz、json”，任务书提到的官方 `SHA256SUMS.txt`、`manifest.json`、`scripts/load_data.py`、`scripts/aggregate_lightning.py` 与 `lightning_grid_15min.npz` 均未随包提供；本流水线以本地哈希基线 + 从 CSV 重建格点场 + M2 DuckDB 重算对账替代，并在报告与 `data_quality.json` 中注明“无官方哈希，不冒充官方”。",
+        "- **未提供官方切分文件**：按 PDF 第 12 页暂定边界 2006/2435 且 t+96 不跨界，实际 1,911 / 334 / 349 帧、跨边界 190 帧为缓冲区；详见 `results/split.json` 与 `data_audit.md` 第 8 节。",
+        "- **数据源限制（非校验失败）**：气象缺测 57.36%；杆塔 2,272 基仅落在 41 个 2 km 格点；故障仅 23 条。",
+        f"- **校验失败项**：{'无' if not failed_names else '、'.join(failed_names)}（{n_pass}/{n_total} 项通过）。",
+        "",
+        "## 5. 运行环境",
         "",
         f"- Python {check['environment']['python']}，{check['environment']['platform']}",
         f"- pandas {check['environment']['pandas']}，numpy {check['environment']['numpy']}，torch {check['environment']['torch']}",
         "",
-        "## 4. 关键结论",
+        "## 6. 关键结论",
         "",
         "- 落雷明细 378,741 条，入格 372,914 条（98.4615%）；15 min 格点场 2,880×65×71，总次数 372,914。",
         "- 2026-06-15 入格落雷 12,076 条，覆盖 566 个有事件分钟。",
         "- 气象仅 1,968 个格点有观测，缺测率 57.36%；`temp` 与 `ws` 各缺 20,160 行（折合 28 格×720 小时），采用训练段填充值 + 缺测标识。",
         "- 杆塔 2,272 基仅落在 41 个网格中，单格最多 162 基；线路风险只能表述为走廊级排序，不能外推为单塔定位。",
         "- 23 条故障中 3 条类型为“巡视无异常”；`lines.historical_fault_count` 合计 23，与故障表逐线一致，官方系数直接使用台账列。",
+        "- 脱敏策略检查通过：匿名编号规则（FDR-xx / Fxx-Txxxx / FT-xxxx）、占位单位/区域名、虚拟 2026-06 时间范围、落雷表无站点/真实位置列。",
         "- PDF 暂定切分（边界 2006/2435，训练与验证要求 t+96 不跨界）实际为 **1,911 / 334 / 349** 帧；详见 `results/split.json`。",
     ]
     (C.RESULTS_DIR / "data_check.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -513,6 +576,24 @@ def write_m1_reports(check: dict[str, Any], stats: dict[str, Any], granularity: 
     for name, path in fig_paths.items():
         rel = Path(path).resolve().relative_to(C.REPO_ROOT.resolve()).as_posix()
         audit.append(f"- `{name}`：`{rel}`")
+
+    # 与 PPT / 任务书示例口径的差异说明（真实计算值优先，不写死示例数字）
+    def _all_rate_range(product: str) -> str:
+        vals = stats["products"][product]["all_2784"]["positive_rate_pct"]
+        return f"{min(vals):.4f}% ~ {max(vals):.4f}%"
+
+    near_all = stats["products"]["near"]["all_2784"]["positive_rate_pct"]
+    near_val = stats["products"]["near"]["val"]["positive_rate_pct"]
+    audit += [
+        "",
+        "## 8. 与 PPT / 任务书示例口径的差异说明",
+        "",
+        "- **时间切分帧数**：任务书 / PPT P8 写作 `2,006 / 429 / 431`（合计 2,866 帧）；PDF 三人开发指南第 12 页已说明课件划分与课程统一的 2,784 个完整起报帧（t=0..2783）存在差异。本流水线按 PDF 第 12 页暂定边界 2006 / 2435 并要求训练、验证 `t+96` 不跨界，实际可用 **1,911 / 334 / 349** 帧（train 0–1910、val 2006–2339、test 2435–2783），跨边界 1,911–2,005 与 2,340–2,434 共 190 帧为缓冲区，不参与训练/验证/测试指标。",
+        f"- **正样本率**：PPT P6 / 任务书中的 1 h≈0.26%、3 h≈0.63%、3h×8 第 5 段≈33% 为示例口径，不可写死；本报告按全网格 4,615 格、2,784 个可用起报帧逐头真实统计：`near` 全月 head0/head1 = {near_all[0]:.4f}% / {near_all[1]:.4f}%，`h1x24` 全月 {_all_rate_range('h1x24')}，`h3x8` 全月 {_all_rate_range('h3x8')}；val 段 `near` = {near_val[0]:.4f}% / {near_val[1]:.4f}%（其中 0–3 h 的 {near_val[1]:.4f}% 对应 PPT/任务书“val 正样本率约 1.1%”）。",
+        "- **模型输入口径**：PPT P20 的 `1 km × 27 通道` 为参考项目口径；PDF 第 3 页明确“课件主干适配 2 km 数据，输入为 24 帧，通道数由特征决定”。本流水线统一使用课程数据包唯一的 2 km 网格，输入 24 帧 × 24 通道（严格因果，仅 `t-1` 及更早）。",
+        "- **模型规模**：PPT P21 的 `swin_m` 为参考规模；本机为 CPU-only，正式发布采用 `compact_cpu` 紧凑配置（约 42.4 万参数、1 epoch=956 步、batch=2），全部配置与偏差已在 `results/model_card.md` 如实披露。",
+        "- **EDA 文件**：原始数据包仅含 8 个 CSV，未附官方 NPZ/脚本；本流水线从 CSV 重建 15 min 格点场与三产品标签，真实数值以本报告和 `results/*.json` 为准。",
+    ]
     (C.RESULTS_DIR / "data_audit.md").write_text("\n".join(audit) + "\n", encoding="utf-8")
 
 

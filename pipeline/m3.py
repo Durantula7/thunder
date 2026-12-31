@@ -25,8 +25,10 @@ from torch.utils.data import DataLoader, Dataset
 
 from . import config as C
 from . import data_prep as D
+from . import losses as L
 from . import metrics as M
 from . import m2
+from .losses import focal_bce_with_logits  # 兼容旧测试/调用方
 from .model import SwinMoE2km, SwinMoEConfig, build_model, compact_cpu_config, standard_gpu_config
 from .utils import now_iso, read_json, set_seed, sha256_file, write_json
 
@@ -39,8 +41,9 @@ RESULTS_RUNS_DIR = C.RESULTS_DIR / "runs"
 # ---------------------------------------------------------------------------
 @dataclass
 class TrainSpec:
-    product: str
-    variant: str = "baseline"  # baseline | no_moe | focal
+    # baseline | no_moe | focal | weighted_bce | tversky_bce | dice_bce
+    variant: str = "baseline"
+    product: str = "near"
     seed: int = 42
     epochs: int = 1
     max_steps_per_epoch: int = 956
@@ -51,6 +54,12 @@ class TrainSpec:
     moe_aux_weight: float = 0.01
     focal_gamma: float = 2.0
     focal_alpha: float = 0.25
+    # PPT 第 5 章损失函数超参数（单变量对照时只改变一个损失配置）
+    pos_weight: float = 5.0
+    tversky_alpha: float = 0.82
+    tversky_beta: float = 0.18
+    tversky_weight: float = 1.0
+    dice_weight: float = 0.5
     device: str = "auto"
     official: bool = False
     model_preset: str = "compact_cpu"
@@ -76,14 +85,6 @@ class TorchFrameDataset(Dataset):
         x = D.build_feature_sample(self.resources, self.frame_ids[idx])
         y = np.asarray(self.resources.labels[self.frame_ids[idx]], dtype=np.float32)
         return torch.from_numpy(x), torch.from_numpy(y.copy())
-
-
-def focal_bce_with_logits(logits: torch.Tensor, targets: torch.Tensor, gamma: float, alpha: float) -> torch.Tensor:
-    bce = F.binary_cross_entropy_with_logits(logits, targets, reduction="none")
-    pt = torch.exp(-bce)
-    alpha_t = alpha * targets + (1.0 - alpha) * (1.0 - targets)
-    loss = alpha_t * (1.0 - pt).pow(gamma) * bce
-    return loss.mean()
 
 
 def resolve_device(value: str = "auto") -> str:
@@ -161,7 +162,7 @@ def model_config_for_variant(variant: str, preset: str = "compact_cpu") -> SwinM
     base = compact_cpu_config() if preset == "compact_cpu" else standard_gpu_config()
     if variant == "no_moe":
         return replace(base, use_moe=False, name=f"{base.name}_no_moe")
-    if variant in ("baseline", "focal"):
+    if variant in ("baseline", "focal", "weighted_bce", "tversky_bce", "dice_bce"):
         return base
     raise ValueError(f"未知实验变体: {variant}")
 
@@ -276,7 +277,22 @@ def _train_loop(
             y = y.to(device).float()
             logits, aux = model(x)
             if spec.variant == "focal":
-                bce = focal_bce_with_logits(logits, y, spec.focal_gamma, spec.focal_alpha)
+                bce = L.focal_bce_with_logits(logits, y, spec.focal_gamma, spec.focal_alpha)
+            elif spec.variant == "weighted_bce":
+                bce = L.weighted_bce_with_logits(logits, y, pos_weight=spec.pos_weight)
+            elif spec.variant == "tversky_bce":
+                bce = L.tversky_bce_loss_with_logits(
+                    logits,
+                    y,
+                    alpha=spec.tversky_alpha,
+                    beta=spec.tversky_beta,
+                    pos_weight=spec.pos_weight,
+                    tversky_weight=spec.tversky_weight,
+                )
+            elif spec.variant == "dice_bce":
+                bce = L.dice_bce_loss_with_logits(
+                    logits, y, dice_weight=spec.dice_weight, pos_weight=None
+                )
             else:
                 bce = F.binary_cross_entropy_with_logits(logits, y)
             loss = bce + (spec.moe_aux_weight * aux if use_moe else 0.0)
@@ -469,6 +485,7 @@ def train_and_evaluate(
     np.random.seed(spec.seed)
     set_seed(spec.seed)
     device = resolve_device(spec.device)
+    spec = replace(spec, device=device)
 
     model_cfg = model_config_for_variant(spec.variant, spec.model_preset)
     model = build_model(spec.product, model_cfg).to(device)
@@ -591,7 +608,14 @@ def train_and_evaluate(
         "run_id": spec.run_id,
         "product": spec.product,
         "variant": spec.variant,
-        "changed_variable": {"baseline": "无（主基线）", "no_moe": "去掉局部 MoE（FFN 改 dense）", "focal": "损失由 BCE 改为 Focal"}[spec.variant],
+        "changed_variable": {
+            "baseline": "无（主基线）",
+            "no_moe": "去掉局部 MoE（FFN 改 dense）",
+            "focal": "损失由 BCE 改为 Focal（γ=2，α=0.25）",
+            "weighted_bce": "损失由普通 BCE 改为加权 BCE（pos_weight=5）",
+            "tversky_bce": "损失由普通 BCE 改为 Tversky+加权BCE（α=0.82，β=0.18，pos_weight=5）",
+            "dice_bce": "损失由 BCE 改为 BCE+0.5×Dice 辅助项",
+        }[spec.variant],
         "seed": spec.seed,
         "official": bool(spec.official),
         "model_version": spec.model_version,
@@ -608,6 +632,14 @@ def train_and_evaluate(
         "moe_aux_weight": spec.moe_aux_weight if spec.variant != "no_moe" else 0.0,
         "focal_gamma": spec.focal_gamma if spec.variant == "focal" else None,
         "focal_alpha": spec.focal_alpha if spec.variant == "focal" else None,
+        "loss_params": {
+            "variant": spec.variant,
+            "pos_weight": spec.pos_weight if spec.variant in ("weighted_bce", "tversky_bce") else None,
+            "tversky_alpha": spec.tversky_alpha if spec.variant == "tversky_bce" else None,
+            "tversky_beta": spec.tversky_beta if spec.variant == "tversky_bce" else None,
+            "tversky_weight": spec.tversky_weight if spec.variant == "tversky_bce" else None,
+            "dice_weight": spec.dice_weight if spec.variant == "dice_bce" else None,
+        },
         "train_seconds": train_seconds,
         "inference_ms_per_frame": inference_ms_per_frame,
         "steps": train_info["steps"],
@@ -657,8 +689,8 @@ def default_specs(
     device: str = "auto",
 ) -> list[TrainSpec]:
     specs: list[TrainSpec] = []
-    # near 基线 + 两个单变量对照，双种子
-    for variant in ("baseline", "no_moe", "focal"):
+    # near 基线 + 结构/损失单变量对照，双种子
+    for variant in ("baseline", "no_moe", "focal", "weighted_bce", "tversky_bce", "dice_bce"):
         for seed in seeds:
             specs.append(
                 TrainSpec(
@@ -753,8 +785,11 @@ def load_run_summaries() -> list[dict[str, Any]]:
         ("near", "baseline"): 0,
         ("near", "no_moe"): 1,
         ("near", "focal"): 2,
-        ("h1x24", "baseline"): 3,
-        ("h3x8", "baseline"): 4,
+        ("near", "weighted_bce"): 3,
+        ("near", "tversky_bce"): 4,
+        ("near", "dice_bce"): 5,
+        ("h1x24", "baseline"): 6,
+        ("h3x8", "baseline"): 7,
     }
     items.sort(key=lambda r: (order.get((r["product"], r["variant"]), 9), r["seed"]))
     return items
@@ -1053,6 +1088,7 @@ def build_experiments_json(runs: Sequence[dict[str, Any]]) -> dict[str, Any]:
                     "steps_per_epoch": run["steps_per_epoch"],
                     "thresholds": run["thresholds"],
                     "calibration_methods": run["calibration_methods"],
+                    "loss_params": run.get("loss_params"),
                 },
                 "train_seconds": run["train_seconds"],
                 "inference_ms": run["inference_ms_per_frame"],
@@ -1064,7 +1100,7 @@ def build_experiments_json(runs: Sequence[dict[str, Any]]) -> dict[str, Any]:
     payload = {
         "schema": "b-experiments-v1",
         "generated_at": now_iso(),
-        "note": "所有 run 使用相同数据、切分与训练预算；baseline/no_moe/focal 为单变量对照；公式指标见 metrics.json。",
+        "note": "所有 run 使用相同数据、切分与训练预算；baseline/no_moe/focal/weighted_bce/tversky_bce/dice_bce 为单变量对照；次数/强度辅助头 DFL/NB/Gamma 见 results/ppt5_report.md；公式指标见 metrics.json。",
         "items": items,
         "limitations": [
             "本机为 CPU-only（PyTorch CPU 2.12.1）；正式发布使用 compact_cpu 轻量 Swin-V2 风格 + 局部 MoE 配置并限制训练步数，不等同于 GPU 大规模收敛结果。",
@@ -1111,8 +1147,15 @@ def _write_ablation_figure(runs: Sequence[dict[str, Any]], out_path: Path) -> No
     near = [r for r in runs if r["product"] == "near"]
     if not near:
         return
-    variants = ["baseline", "no_moe", "focal"]
-    labels_cn = {"baseline": "near baseline\n(Swin+MoE)", "no_moe": "near no-MoE", "focal": "near Focal loss"}
+    variants = ["baseline", "no_moe", "focal", "weighted_bce", "tversky_bce", "dice_bce"]
+    labels_cn = {
+        "baseline": "near baseline\n(Swin+MoE)",
+        "no_moe": "near no-MoE",
+        "focal": "near Focal loss",
+        "weighted_bce": "near weighted\nBCE (w=5)",
+        "tversky_bce": "near Tversky+BCE\n(0.82/0.18, w=5)",
+        "dice_bce": "near Dice+BCE\n(0.5)",
+    }
     csi_means, csi_stds, brier_means, brier_stds = [], [], [], []
     for v in variants:
         rs = [r for r in near if r["variant"] == v]
@@ -1124,7 +1167,7 @@ def _write_ablation_figure(runs: Sequence[dict[str, Any]], out_path: Path) -> No
         else:
             csi_means.append(0.0); csi_stds.append(0.0); brier_means.append(0.0); brier_stds.append(0.0)
     x = np.arange(len(variants))
-    fig, axes = plt.subplots(1, 2, figsize=(10, 4))
+    fig, axes = plt.subplots(1, 2, figsize=(13, 4))
     axes[0].bar(x, csi_means, yerr=csi_stds, capsize=4, color="#4c78a8")
     axes[0].set_xticks(x, [labels_cn[v] for v in variants], fontsize=8)
     axes[0].set_ylabel("test macro CSI")
@@ -1193,11 +1236,14 @@ def write_m3_reports(official_runs: dict[str, dict[str, Any]] | None = None) -> 
                     "test_brier_min": round(float(np.min(brier)), 4),
                     "test_brier_max": round(float(np.max(brier)), 4),
                     "test_ece_mean": round(float(np.mean(ece)), 4),
+                    "params": [int(r["parameter_count"]) for r in rs],
+                    "train_seconds_mean": round(float(np.mean([r["train_seconds"] for r in rs])), 2),
                 }
             )
         return rows
 
-    near_rows = variant_rows("near", ("baseline", "no_moe", "focal"))
+    near_variants = ("baseline", "no_moe", "focal", "weighted_bce", "tversky_bce", "dice_bce")
+    near_rows = variant_rows("near", near_variants)
     main_rows = variant_rows("h1x24", ("baseline",)) + variant_rows("h3x8", ("baseline",))
 
     # ablation.md
@@ -1207,7 +1253,7 @@ def write_m3_reports(official_runs: dict[str, dict[str, Any]] | None = None) -> 
         f"- 生成时间：{now_iso()}",
         "- 数据版本：`thunder-2km-202606-v2`（课程清洁版 CSV 重建）",
         "- 切分：train 1,911 / val 334 / test 349；评测域：全网格 4,615 格；指标为各头测试指标宏平均（先逐头计算，再对头平均、对种子求均值/标准差）。",
-        "- 相同预算：所有 run 使用同一 train/val/test、同一优化器/学习率/batch/训练步数；`no_moe` 只去掉局部 MoE，`focal` 只把 BCE 改为 Focal（γ=2，α=0.25）。",
+        "- 相同预算：所有 run 使用同一 train/val/test、同一优化器/学习率/batch/训练步数；`no_moe` 只去掉局部 MoE；`focal` 只把 BCE 改为 Focal（γ=2，α=0.25）；`weighted_bce` 只把 BCE 改为加权 BCE（pos_weight=5）；`tversky_bce` 只把 BCE 改为 Tversky+加权 BCE（α=0.82，β=0.18，pos_weight=5）；`dice_bce` 只把 BCE 改为 BCE+0.5×Dice 辅助项。",
         "",
         "## 1. near 双头单变量对照",
         "",
@@ -1225,6 +1271,8 @@ def write_m3_reports(official_runs: dict[str, dict[str, Any]] | None = None) -> 
         "",
         "> 说明：`near` 在 test 段 0–3 h 正样本率约 4.02%，基准率显著高于 val 的约 1.06%；因此绝对 CSI 偏低是基准率漂移 + CPU 受限训练预算下的真实结果，不能通过回看 test 调阈值改善。",
         "",
+        "> PPT 第 5 章损失函数对照的完整表格、结构/损失数值核验以及 DFL/NB/Gamma 次数/强度辅助头实验见 `results/ppt5_report.md`；其中后 3 个概率头损失变体（weighted_bce / tversky_bce / dice_bce）与 baseline/no_moe/focal 同主干、同预算、双种子对照。",
+        "",
         "## 2. h1x24 / h3x8 主基线复验",
         "",
         "| 产品 | 变体 | 种子 | val CSI | test CSI mean ± std [min, max] | POD | FAR | HSS | Brier | ECE |",
@@ -1241,7 +1289,7 @@ def write_m3_reports(official_runs: dict[str, dict[str, Any]] | None = None) -> 
         "",
         "## 3. 对照实验结论与未提升项",
         "",
-        "- 单变量归因：`no_moe` 与 `focal` 相对 `baseline` 的差异全部来自对应变量；未在 test 上做任何事后挑选。",
+        "- 单变量归因：`no_moe`、`focal`、`weighted_bce`、`tversky_bce`、`dice_bce` 相对 `baseline` 的差异全部来自对应变量；未在 test 上做任何事后挑选。",
         "- 各变体的 test 差异可能被 CPU 预算、随机种子与 val/test 基准率漂移主导；报告如实列出包含未提升/变差的全部结果，不宣称某一改动必然提升。",
         f"- 受控实验复现命令：`python scripts/03_train_experiment.py --steps {runs[0].get('steps', 956)} --seeds 42 2026`（可用 `--force` 重跑）。",
         "",
@@ -1403,7 +1451,7 @@ def write_m3_reports(official_runs: dict[str, dict[str, Any]] | None = None) -> 
         "",
         "- 优化器：AdamW（weight_decay=0.01，梯度裁剪 1.0，余弦学习率退火至初始值的 5%）；损失：逐格逐头 BCE + 0.01×MoE 负载均衡辅助损失（局部 MoE）；每产品分别 1 个 epoch（956 步，batch=2）。",
         "- 环境与起点配置：PDF 第 11 页起点为 `TRAIN_DEVICE=auto`、`BATCH_SIZE=1`、`NUM_WORKERS=0`、`PRECISION=fp32`；本机 CPU-only 冒烟实测（`results/compute_smoke.json`：batch=1，前向约 0.012 s、反向约 0.011 s）后按机器调整为 batch=2 并记录，`NUM_WORKERS=0`、`PRECISION=fp32` 不变。",
-        "- `TRAIN_DEVICE=auto` 在 CUDA 可用时解析为 cuda，否则 cpu；正式发布的 10 个 run 均在 CPU 上完成，device 解析结果已在运行配置中记录。",
+        "- `TRAIN_DEVICE=auto` 在 CUDA 可用时解析为 cuda，否则 cpu；正式发布 3 个模型与全部实验 run（当前 16 个：三产品双种子 + near 6 变体双种子）均在 CPU 上完成，device 解析结果已在运行配置中记录。",
         "",
         "## 5. 校准与阈值",
         "",
@@ -1435,16 +1483,44 @@ def write_m3_reports(official_runs: dict[str, dict[str, Any]] | None = None) -> 
         "- 2 km 格点概率不能解释为单塔定位、跳闸概率或带电作业风险；杆塔仅 41 个格点，暴露塔数只用于巡检规模估计。",
         "- 23 条历史故障仅用于描述与台账系数；未建立年故障率或塔级命中模型。",
         "- test 基准率显著高于 val，阈值迁移偏差已在 `results/eval_report.md` 与 `results/ablation.md` 说明。",
-        "- 可选深度扩展（Transformer/Swin 完整版、多损失 DFL/NB/Gamma 等）未纳入本次正式产物；不宣称已完成。",
+        "- PPT 第 5 章扩展（Transformer 因果编码器核验、DFL/NB/Gamma 次数/强度辅助头）是任务书 M3 的可选扩展：已实现并单独报告于 `results/ppt5_report.md`，不改变本卡与正式发布产物的 Swin+MoE 概率模型；其中 Transformer 仅作为结构与因果掩码核验模块，辅助头实验不进入 `artifacts/202606-v1/`。",
         "",
-        "## 8. 复现",
+        "## 8. PPT 第 5 章扩展覆盖（可选扩展，不改变正式产物）",
+        "",
+        "- **Transformer 因果编码器**：`pipeline/ppt5.py` 实现 2 层 4 头（d=128，d_k=32，FFN 4d）pre-LN Transformer；72×72 → 8×8 patch → 81 token/帧；因果掩码每行注意力和为 1、未来位置权重严格为 0（见 `results/ppt5_coverage.json`）。未接入正式发布主干。",
+        "- **Swin / MoE 核验**：窗口划分、循环移位还原、mask、patch merging 形状链 16×16×96 → 8×8×192 → 4×4×384 → 2×2×768；4 专家 top-2 门控归一、负载均衡 aux 公式与反传均通过单测与 `ppt5_coverage.json`。",
+        "- **概率头损失对照（near，双种子，同主干/同切分/同预算）**：",
+        "",
+        "| 损失变体 | test 宏平均 CSI mean ± std | test Brier mean ± std | test ECE | 参数量 |",
+        "|---|---:|---:|---:|---:|",
+    ]
+    for row in near_rows:
+        mc.append(
+            f"| `{row['variant']}` | {row['test_csi_mean']:.4f} ± {row['test_csi_std']:.4f} | "
+            f"{row['test_brier_mean']:.4f} ± {row['test_brier_std']:.4f} | {row['test_ece_mean']:.4f} | {row['params'][0]:,} |"
+        )
+    mc += [
+        "",
+        "- **DFL / NB / Gamma 次数与强度辅助头**：`pipeline/losses.py` 实现 33 箱 DFL（0、1..10、10.5..400 共 22 个对数箱）、NB(mu, alpha) 次数 NLL、Gamma(mu_I, k) 强度 NLL 与 n≥2 平滑 L1 辅助项；`near` 双种子单变量对照（`dfl_gamma` vs `nb_gamma`）见 `results/ppt5_count_intensity.md` 与 `results/ppt5_report.md`。辅助头不写入正式 manifest。",
+        "- **Brier 分解**：`pipeline/losses.py` 实现 Brier = Reliability − Resolution + Uncertainty 的精确分组分解；官方 near test 诊断见 `results/ppt5_report.md` 第 1.5 节。",
+        "- **限制**：本机 CPU-only，正式模型仍为 `compact_cpu`（1 epoch / 956 步）；未复现 PPT 的 `swin_m` 规模与 1 km/27 通道参考输入；扩展结果不代表 GPU 充分训练上限。",
+        "",
+        "## 9. 复现",
         "",
         "```powershell",
         "python scripts/01_data_check.py",
         "python scripts/etl_parquet_duckdb.py",
         f"python scripts/02_train_model.py --steps {runs[0].get('steps', 400)} --seeds 42 2026",
         f"python scripts/03_train_experiment.py --steps {runs[0].get('steps', 400)} --seeds 42 2026",
+        "python scripts/04_ppt5_verify.py",
+        "python scripts/05_train_ppt5_aux.py --steps 956 --seeds 42 2026",
         "```",
     ]
     (C.RESULTS_DIR / "model_card.md").write_text("\n".join(mc) + "\n", encoding="utf-8")
+    try:
+        from . import ppt5
+
+        ppt5.write_ppt5_report()
+    except Exception as exc:  # pragma: no cover - 报告联动不应阻断主流程
+        print(f"[B/M3] warning: ppt5 report refresh failed: {exc}", flush=True)
     return {"metrics": str(C.RESULTS_DIR / "metrics.json"), "experiments": str(C.RESULTS_DIR / "experiments.json"), "figures": fig_paths}

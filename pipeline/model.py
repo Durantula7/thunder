@@ -54,6 +54,8 @@ class SwinMoEConfig:
     dropout: float = 0.0
     decoder_channels: int = 48
     use_cosine_attention: bool = True
+    # PPT 第 5 章可选扩展：次数/强度辅助头（None 时模型结构与正式发布完全一致）
+    aux_task: str | None = None  # None | dfl_gamma | nb_gamma
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -474,6 +476,18 @@ class SwinMoE2km(nn.Module):
         self.shortcut_proj = nn.Conv2d(6, cur, kernel_size=1)
         self.norm_out = nn.LayerNorm(cur)
         self.head = nn.Conv2d(cur, self.num_outputs, kernel_size=1)
+        # PPT 第 5 章可选扩展：次数/强度辅助头（每个产品头输出 per_head 个通道）
+        self.aux_task = getattr(config, "aux_task", None)
+        self.aux_per_head = 0
+        self.aux_head: nn.Conv2d | None = None
+        if self.aux_task == "dfl_gamma":
+            self.aux_per_head = 33 + 2  # 33 个 DFL 箱 logits + Gamma (mu_I, k)
+        elif self.aux_task == "nb_gamma":
+            self.aux_per_head = 2 + 2  # NB (mu, alpha) + Gamma (mu_I, k)
+        elif self.aux_task is not None:
+            raise ValueError(f"未知 aux_task: {self.aux_task}")
+        if self.aux_task is not None:
+            self.aux_head = nn.Conv2d(cur, self.num_outputs * self.aux_per_head, kernel_size=1)
         self.moe_layer_count = sum(
             1
             for stage in (self.stage1, self.stage2)
@@ -484,8 +498,8 @@ class SwinMoE2km(nn.Module):
     def parameter_count(self) -> int:
         return int(sum(p.numel() for p in self.parameters()))
 
-    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        """x: [B, T, C, H, W]；返回 (logits [B,K,65,71], aux_loss)。"""
+    def _forward_backbone(self, x: torch.Tensor) -> tuple[torch.Tensor, int, int, torch.Tensor]:
+        """共享主干：返回 (末层特征 [B,C,pad,pad], H, W, MoE aux_loss)。"""
         if x.dim() != 5:
             raise ValueError("输入必须为 [B, T, C, H, W]")
         B, T, Cdim, H, W = x.shape
@@ -523,10 +537,32 @@ class SwinMoE2km(nn.Module):
         f = f.permute(0, 2, 3, 1)
         f = self.norm_out(f)
         f = f.permute(0, 3, 1, 2)
-        logits = self.head(f)  # [B,K,pad_to,pad_to]
-        logits = logits[:, :, :H, :W]  # 裁剪回 65×71
-        aux = (aux1 + aux2) / max(1, self.moe_layer_count) if self.moe_layer_count else logits.new_zeros(())
+        aux = (aux1 + aux2) / max(1, self.moe_layer_count) if self.moe_layer_count else f.new_zeros(())
+        return f, H, W, aux
+
+    def forward(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """x: [B, T, C, H, W]；返回 (logits [B,K,65,71], aux_loss)。"""
+        f, H, W, aux = self._forward_backbone(x)
+        logits = self.head(f[:, :, :H, :W])  # 裁剪回 65×71
         return logits, aux
+
+    def forward_with_aux(
+        self, x: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        """PPT 第 5 章可选扩展：同时输出概率头 logits 与次数/强度辅助头。
+
+        返回 (logits [B,K,H,W], aux_loss, aux_out [B,K,aux_per_head,H,W])。
+        `dfl_gamma`: aux_per_head=35（33 DFL + 2 Gamma）；`nb_gamma`: aux_per_head=4（2 NB + 2 Gamma）。
+        """
+        if self.aux_head is None:
+            raise RuntimeError("当前模型配置未启用 aux_task，无法调用 forward_with_aux")
+        f, H, W, aux = self._forward_backbone(x)
+        f_crop = f[:, :, :H, :W]
+        logits = self.head(f_crop)
+        aux_out = self.aux_head(f_crop)
+        B, _, hh, ww = aux_out.shape
+        aux_out = aux_out.reshape(B, self.num_outputs, self.aux_per_head, hh, ww)
+        return logits, aux, aux_out
 
 
 def build_model(product: str, config: SwinMoEConfig) -> SwinMoE2km:

@@ -2,9 +2,10 @@
 
 本目录是 B 的独占代码区，按《雷电风险预测与智能研判_三人开发指南》实现：
 
-- **M1**：8 个原始 CSV 校验、自建本地哈希、15 min 格点场重建、数据审计、EDA、5/15/30 min 对比；
+- **M1**：8 个原始 CSV 校验（含脱敏策略检查，46/46 PASS）、自建本地哈希、15 min 格点场重建、数据审计（含 PPT/任务书口径差异说明）、EDA、5/15/30 min 对比；
 - **M2 汇总**：30 个日期分区 + 7 张表 Parquet、DuckDB 视图、逐帧逐格对账、质量门与血缘、性能/微批交接汇总；
-- **M3**：三条产品线标签、严格因果特征、Swin-V2 风格 + 局部 MoE 模型、校准/阈值/冻结测试、消融复验、版本化产物发布。
+- **M3**：三条产品线标签、严格因果特征、Swin-V2 风格 + 局部 MoE 模型、校准/阈值/冻结测试、`near` 损失单变量对照（BCE / 去 MoE / Focal / 加权 BCE / Tversky+BCE / Dice+BCE，双种子）、版本化产物发布；
+- **PPT 第 5 章覆盖（可选扩展）**：`ppt5.py`（2 层 4 头 Transformer 因果掩码核验、Swin/MoE 结构核验、`results/ppt5_report.md`）、`losses.py`（BCE/加权 BCE/Focal/Dice/Tversky/Brier 分解/33 箱 DFL/NB/Gamma）、`ppt5_aux.py`（`near` 次数/强度辅助头 `dfl_gamma` vs `nb_gamma` 双种子训练对照，不写入正式发布）。
 
 > 分工硬边界：B 不改 A 的 `dashboard/`、`realtime/`，不改 C 的 `server/`、`backend/`；B 只写 `pipeline/`、`scripts/`（B 入口）、`notebooks/`、`figures/`、`results/`、`artifacts/<version>/` 和工作缓存 `data/`。
 
@@ -32,9 +33,14 @@ python scripts/00_compute_smoke.py               # 训练前算力门禁：前�
 python scripts/01_data_check.py                  # M1 校验 + EDA + 审计报告
 python scripts/etl_parquet_duckdb.py --publish-version 202606-v1   # M2 Parquet/DuckDB + 逐格对账 + PDF 示例查询核验 + 报告
 python scripts/02_train_model.py                 # 三产品 official 基线（seed=42，1 epoch=956 步，batch=2）
-python scripts/03_train_experiment.py            # near no_moe/focal 消融 + 双种子复验
+python scripts/03_train_experiment.py            # near no_moe/focal/weighted_bce/tversky_bce/dice_bce 消融 + 双种子复验
 python scripts/b_publish_and_report.py --version 202606-v1   # 写报告 + 发布 artifacts + 刷新 M2 汇总
+python scripts/04_ppt5_verify.py                 # PPT 第 5 章结构/损失数值核验 -> ppt5_coverage.json + ppt5_report.md
+python scripts/05_train_ppt5_aux.py --steps 956 --seeds 42 2026   # DFL vs NB + Gamma 次数/强度辅助头双种子对照
+python scripts/04_ppt5_verify.py                 # 汇总最新报告
 ```
+
+`scripts/03_train_experiment.py` 支持 `--variants weighted_bce tversky_bce dice_bce` 只跑指定单变量变体；`scripts/05_train_ppt5_aux.py` 支持 `--variants dfl_gamma|nb_gamma` 与 `--summary-only`。
 
 `scripts/02_train_model.py` 可加 `--publish` 在训练完 official 后立即发布；`--force` 重训；`--steps` 改训练预算；`--batch-size`、`--device` 改训练配置；`--threads` 控制 CPU 线程数。`run_compute_smoke()` 与脚本已把前向/反向耗时、显存（CPU 下为进程 RSS）、`torch` 版本与 CUDA 可用性写入 `results/compute_smoke.json`。
 
@@ -76,6 +82,14 @@ python scripts/b_publish_and_report.py --version 202606-v1   # 写报告 + 发�
 
 `standard_gpu_config()` 提供同接口的更大配置（stem stride 2、embed_dim 64、mlp_ratio 4），但当前 CPU-only 环境未使用；任何配置差异均在模型卡披露。
 
+### PPT 第 5 章覆盖（可选扩展，`pipeline/ppt5.py`、`losses.py`、`ppt5_aux.py`）
+
+- **Transformer（P22–P26）**：2 层 4 头 pre-LN 编码器（d=128、d_k=32、FFN 4d=512），72×72 → 8×8 patch → 81 token/帧（T=24 时 1,944 token）；因果掩码核验行和误差 ~2e-7、未来位置权重严格 0。作为结构与数值核验模块，不替换正式 Swin+MoE 主干。
+- **Swin / MoE（P27–P31）**：核验窗口划分/循环移位还原/mask、patch merging 形状链 16×16×96 → 8×8×192 → 4×4×384 → 2×2×768；4 专家 top-2 门控归一、aux 公式与反传。
+- **损失（P32–P38）**：`losses.py` 实现稳定 BCE、加权 BCE、Focal、Dice、Tversky、Tversky+加权 BCE（α=0.82，β=0.18，pos_weight=5）、BCE+0.5×Dice、Brier Murphy 分解、33 箱 DFL、NB(mu, alpha)、Gamma(mu_I, k)+n≥2 平滑 L1，全部数值核验见 `results/ppt5_coverage.json`。
+- **概率头单变量损失对照（near，双种子）**：`weighted_bce`、`tversky_bce`、`dice_bce` 与既有 `baseline`、`no_moe`、`focal` 同主干/同切分/同预算，结果在 `results/ablation.md` 与 `results/ppt5_report.md`。
+- **次数/强度辅助头（P37–P38）**：由原始 CSV 重建每帧每格 `sum|I|`、`sum log|I|`，对 `near` 两个窗口统计次数 n、mean|I|、meanlog|I|；`SwinMoE2km.forward_with_aux` 增加可选辅助头（`aux_task=dfl_gamma|nb_gamma`），同一主干/同预算、双种子，只改变次数头 DFL vs NB；结果在 `results/ppt5_count_intensity.md/.json`、`results/ppt5_dfl_bins.json`、`results/ppt5_runs/`。辅助头不写入正式 artifacts。
+
 ## 6. 校准、阈值与冻结测试
 
 1. 仅在 val 上逐头比较 Platt 与保序回归，按 val Brier（再 ECE、方法名）选择校准器；每个校准器最多在 400,000 个 val 样本上拟合（确定性抽样），val 指标用全量 val 计算；
@@ -108,8 +122,9 @@ artifacts/<version>/
 `manifest.json` 每个产品每日一项：`product,date,frame_ids,model_version,calibration,thresholds`。`publish_artifacts` 先写 `.staging/<version>/`，完整性校验通过后原子改名；已存在同名版本时拒绝覆盖。
 
 ### 报告与图件（纳入 git）
-- `results/`：`split.json`、`m1_hash_manifest.json`、`SHA256SUMS.local.txt`、`data_check.json/.md`、`data_audit.md`、`label_stats.json`、`granularity_comparison.json`、`duckdb_query_checks.json`、`etl_reconciliation.json`、`compute_smoke.json`、`bigdata_perf.md`、`data_quality.json`、`lineage.md`、`official_runs.json`、`runs/*.json`、`metrics.json`、`experiments.json`、`ablation.md`、`eval_report.md`、`model_card.md`、`publish_info.json`、`artifact_validation_<version>.json`、`B_HANDOFF.md`；
-- `figures/`：`eda/*.png`（4 张）、`calibration/<product>_reliability.png`、`ablation/near_ablation_summary.png`。
+- `results/`：`split.json`、`m1_hash_manifest.json`、`SHA256SUMS.local.txt`、`data_check.json/.md`、`data_audit.md`、`label_stats.json`、`granularity_comparison.json`、`duckdb_query_checks.json`、`etl_reconciliation.json`、`compute_smoke.json`、`bigdata_perf.md`、`data_quality.json`、`lineage.md`、`official_runs.json`、`runs/*.json`（16 个：三产品双种子 + near 去 MoE/Focal/加权BCE/Tversky+BCE/Dice+BCE 双种子）、`metrics.json`、`experiments.json`、`ablation.md`、`eval_report.md`、`model_card.md`、`publish_info.json`、`artifact_validation_<version>.json`、`B_HANDOFF.md`、`ppt5_report.md`、`ppt5_coverage.json`、`ppt5_count_intensity.json/.md`、`ppt5_dfl_bins.json`、`ppt5_runs/*.json`（4 个辅助头 run）；
+- `figures/`：`eda/*.png`（4 张）、`calibration/<product>_reliability.png`、`ablation/near_ablation_summary.png`（含 6 个 near 变体）。
+- 工作缓存（gitignore）：`data/processed/ppt5_intensity_grids.npz`（每帧每格 `sum|I|`、`sum log|I|`）、`data/processed/ppt5_runs/<run_id>/`（辅助头模型权重）。
 
 ## 8. 当前 CPU 限制与如实披露
 
@@ -117,6 +132,7 @@ artifacts/<version>/
 - 2,784 帧全量概率在 `h1x24` 上约 1.15 GiB（float32）；训练与评估全程使用 memmap/逐日写出，避免整包载入前端或内存。
 - val 的 0–3 h 正样本率约 1.06%，test 约 4.02%，阈值直接迁移会造成空报/漏报结构变化；校准器只按 val 选择，因此 test 上 ECE 可能反而高于未校准，报告保留该真实结果。
 - 2 km 格点不可表述为塔级定位、跳闸概率或带电作业风险；23 条故障不能推断年故障率。
+- PPT 第 5 章扩展：Transformer 为结构/因果掩码核验模块，未接入正式主干；DFL/NB/Gamma 辅助头仅用于可选扩展研究（`near`、2 种子、1 epoch），结果中 DFL 的 test 次数 NLL 略低但次数 MAE 高于 NB、Gamma 强度 NLL 高且两者接近；均未进入正式发布，不宣称超出正式基线的业务提升。
 
 ## 9. 给 A / C 的交接
 

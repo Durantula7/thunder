@@ -1,6 +1,7 @@
 {
-  "generated_at": "2026-12-30T14:17:49+08:00",
+  "generated_at": "2026-12-31T11:00:45+08:00",
   "scope": "本地校验：原始数据包无官方哈希/脚本/NPZ/split，由 B 自建基线；所有结论仅覆盖本机数据副本。",
+  "command": "python scripts/01_data_check.py",
   "raw_dir": "C:\\school\\lightening\\能源信息系统设计综合实践\\02_原始数据",
   "environment": {
     "python": "3.13.3",
@@ -240,6 +241,21 @@
       "name": "weather:time_range",
       "ok": true,
       "detail": "整点范围 00..23"
+    },
+    {
+      "name": "desensitization:anonymous_ids",
+      "ok": true,
+      "detail": "线路/杆塔/故障编号均为匿名规则（FDR-xx / Fxx-Txxxx / FT-xxxx），单位与区域为占位名"
+    },
+    {
+      "name": "desensitization:time_range",
+      "ok": true,
+      "detail": "落雷/气象均在虚拟 2026-06；故障历史 2025-12-01 08:46:49 ~ 2026-06-28 15:48:54（<= 2026-06-30）"
+    },
+    {
+      "name": "desensitization:no_site_columns",
+      "ok": true,
+      "detail": "落雷明细 11 列，无站点/真实位置/地址列（数据字典口径）"
     },
     {
       "name": "grid_field:shape_and_total",

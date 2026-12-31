@@ -1,11 +1,12 @@
-"""B / M3 入口：near 单变量消融（no_moe / focal）与双种子复验。
+"""B / M3 入口：near 单变量消融（no_moe / focal / weighted_bce / tversky_bce / dice_bce）与双种子复验。
 
-默认运行全部非 official specs（baseline seed=2026、no_moe 两 seed、focal 两 seed、
+默认运行全部非 official specs（baseline seed=2026、no_moe/focal/weighted_bce/tversky_bce/dice_bce 两 seed、
 h1x24/h3x8 seed=2026），完成后更新消融报告、指标与校准图。
 
 用法：
     python scripts/03_train_experiment.py
     python scripts/03_train_experiment.py --steps 956 --seeds 42 2026 --force
+    python scripts/03_train_experiment.py --variants weighted_bce tversky_bce dice_bce
 """
 
 from __future__ import annotations
@@ -29,12 +30,24 @@ def main() -> int:
     parser.add_argument("--device", default=os.environ.get("TRAIN_DEVICE", "auto"), help="auto / cpu / cuda；也可用环境变量 TRAIN_DEVICE")
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--force", action="store_true", help="重跑所有实验 run")
+    parser.add_argument(
+        "--variants",
+        nargs="+",
+        default=None,
+        help="只运行指定变体（如 weighted_bce tversky_bce dice_bce）；不传则运行全部非 official 实验",
+    )
     args = parser.parse_args()
 
     from pipeline import config as C
     from pipeline import m3
 
     specs = m3.experiment_specs(max_steps=args.steps, batch_size=args.batch_size, lr=args.lr, seeds=args.seeds, device=args.device)
+    if args.variants:
+        allowed = {"baseline", "no_moe", "focal", "weighted_bce", "tversky_bce", "dice_bce"}
+        unknown = set(args.variants) - allowed
+        if unknown:
+            raise SystemExit(f"未知 --variants: {sorted(unknown)}；可选 {sorted(allowed)}")
+        specs = [s for s in specs if s.variant in set(args.variants)]
     m3.run_suite(specs, force=args.force, skip_existing=True, thread_count=args.threads)
     official_path = C.RESULTS_DIR / "official_runs.json"
     if official_path.exists():

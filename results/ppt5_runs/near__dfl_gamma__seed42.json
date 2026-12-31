@@ -1,0 +1,102 @@
+{
+  "run_id": "near__dfl_gamma__seed42",
+  "product": "near",
+  "variant": "dfl_gamma",
+  "changed_variable": "次数头：33 箱 DFL（Distribution Focal Loss）",
+  "seed": 42,
+  "device": "cpu",
+  "precision": "fp32",
+  "num_workers": 0,
+  "parameter_count": 425724,
+  "model_config": {
+    "name": "compact_cpu_dfl_gamma",
+    "in_channels": 24,
+    "time_steps": 24,
+    "pad_to": 72,
+    "stem_stride": 4,
+    "stem_channels": 16,
+    "embed_dim": 48,
+    "depths": [
+      2,
+      2
+    ],
+    "windows": [
+      6,
+      3
+    ],
+    "num_heads": [
+      4,
+      4
+    ],
+    "mlp_ratio": 2.0,
+    "use_moe": true,
+    "num_experts": 4,
+    "moe_top_k": 2,
+    "moe_alpha": 0.01,
+    "moe_blocks": [
+      [
+        1
+      ],
+      [
+        1
+      ]
+    ],
+    "dropout": 0.0,
+    "decoder_channels": 48,
+    "use_cosine_attention": true,
+    "aux_task": "dfl_gamma"
+  },
+  "batch_size": 2,
+  "learning_rate": 0.001,
+  "weight_decay": 0.01,
+  "epochs": 1,
+  "steps": 956,
+  "steps_per_epoch": 956,
+  "max_steps_per_epoch": 956,
+  "loss_weights": {
+    "prob_bce": 1.0,
+    "count": 0.2,
+    "gamma_nll": 0.05,
+    "gamma_smooth_l1": 0.02,
+    "moe_aux": 0.01
+  },
+  "dfl_bins": 33,
+  "history": [
+    {
+      "epoch": 1,
+      "steps": 956,
+      "loss_mean": 0.76186,
+      "prob_bce_mean": 0.126259,
+      "count_loss_mean": 0.346345,
+      "gamma_nll_mean": 11.043846,
+      "gamma_l1_mean": 0.200788,
+      "moe_aux_mean": 1.012314,
+      "elapsed_sec": 68.124
+    }
+  ],
+  "train_seconds": 68.124,
+  "inference_ms_per_frame": 19.533,
+  "val": {
+    "frames": 334,
+    "cells": 3082820,
+    "nonzero_cells": 22111,
+    "prob_bce_mean": 0.037914,
+    "count_nll": 0.049093,
+    "count_mae": 0.327285,
+    "gamma_nll": 4.19671,
+    "intensity_mae": 5.754684
+  },
+  "test": {
+    "frames": 349,
+    "cells": 3221270,
+    "nonzero_cells": 92029,
+    "prob_bce_mean": 0.082053,
+    "count_nll": 0.139447,
+    "count_mae": 0.602757,
+    "gamma_nll": 17.889351,
+    "intensity_mae": 3.684271
+  },
+  "run_dir": "C:\\school\\lightening\\thunder\\data\\processed\\ppt5_runs\\near__dfl_gamma__seed42",
+  "generated_at": "2026-12-31T10:53:48+08:00",
+  "note": "辅助头单变量对照；test 只在训练结束后做最终报告，不用于调参；不写入正式 artifacts。"
+}

@@ -1,6 +1,6 @@
 # 模型卡（B / M3）
 
-- 生成时间：2026-12-30T14:17:25+08:00
+- 生成时间：2026-12-31T11:03:12+08:00
 - 对外表述：某地区电网 10 kV 线路脱敏样本（2026）。
 - 数据版本：雷电风险预测学生实验数据包 v2（课程清洁版，2 km，15 min，虚拟时间 2026-06）。
 - 评测域：全网格 4,615 格；辅助域（气象有观测 1,968 格）未替代主域报告。
@@ -42,7 +42,7 @@
 
 - 优化器：AdamW（weight_decay=0.01，梯度裁剪 1.0，余弦学习率退火至初始值的 5%）；损失：逐格逐头 BCE + 0.01×MoE 负载均衡辅助损失（局部 MoE）；每产品分别 1 个 epoch（956 步，batch=2）。
 - 环境与起点配置：PDF 第 11 页起点为 `TRAIN_DEVICE=auto`、`BATCH_SIZE=1`、`NUM_WORKERS=0`、`PRECISION=fp32`；本机 CPU-only 冒烟实测（`results/compute_smoke.json`：batch=1，前向约 0.012 s、反向约 0.011 s）后按机器调整为 batch=2 并记录，`NUM_WORKERS=0`、`PRECISION=fp32` 不变。
-- `TRAIN_DEVICE=auto` 在 CUDA 可用时解析为 cuda，否则 cpu；正式发布的 10 个 run 均在 CPU 上完成，device 解析结果已在运行配置中记录。
+- `TRAIN_DEVICE=auto` 在 CUDA 可用时解析为 cuda，否则 cpu；正式发布 3 个模型与全部实验 run（当前 16 个：三产品双种子 + near 6 变体双种子）均在 CPU 上完成，device 解析结果已在运行配置中记录。
 
 ## 5. 校准与阈值
 
@@ -104,13 +104,34 @@
 - 2 km 格点概率不能解释为单塔定位、跳闸概率或带电作业风险；杆塔仅 41 个格点，暴露塔数只用于巡检规模估计。
 - 23 条历史故障仅用于描述与台账系数；未建立年故障率或塔级命中模型。
 - test 基准率显著高于 val，阈值迁移偏差已在 `results/eval_report.md` 与 `results/ablation.md` 说明。
-- 可选深度扩展（Transformer/Swin 完整版、多损失 DFL/NB/Gamma 等）未纳入本次正式产物；不宣称已完成。
+- PPT 第 5 章扩展（Transformer 因果编码器核验、DFL/NB/Gamma 次数/强度辅助头）是任务书 M3 的可选扩展：已实现并单独报告于 `results/ppt5_report.md`，不改变本卡与正式发布产物的 Swin+MoE 概率模型；其中 Transformer 仅作为结构与因果掩码核验模块，辅助头实验不进入 `artifacts/202606-v1/`。
 
-## 8. 复现
+## 8. PPT 第 5 章扩展覆盖（可选扩展，不改变正式产物）
+
+- **Transformer 因果编码器**：`pipeline/ppt5.py` 实现 2 层 4 头（d=128，d_k=32，FFN 4d）pre-LN Transformer；72×72 → 8×8 patch → 81 token/帧；因果掩码每行注意力和为 1、未来位置权重严格为 0（见 `results/ppt5_coverage.json`）。未接入正式发布主干。
+- **Swin / MoE 核验**：窗口划分、循环移位还原、mask、patch merging 形状链 16×16×96 → 8×8×192 → 4×4×384 → 2×2×768；4 专家 top-2 门控归一、负载均衡 aux 公式与反传均通过单测与 `ppt5_coverage.json`。
+- **概率头损失对照（near，双种子，同主干/同切分/同预算）**：
+
+| 损失变体 | test 宏平均 CSI mean ± std | test Brier mean ± std | test ECE | 参数量 |
+|---|---:|---:|---:|---:|
+| `baseline` | 0.2104 ± 0.0100 | 0.0241 ± 0.0002 | 0.0134 | 423,974 |
+| `no_moe` | 0.2027 ± 0.0066 | 0.0239 ± 0.0001 | 0.0128 | 283,854 |
+| `focal` | 0.1893 ± 0.0076 | 0.0243 ± 0.0003 | 0.0132 | 423,974 |
+| `weighted_bce` | 0.2126 ± 0.0188 | 0.0240 ± 0.0001 | 0.0126 | 423,974 |
+| `tversky_bce` | 0.2264 ± 0.0018 | 0.0242 ± 0.0000 | 0.0140 | 423,974 |
+| `dice_bce` | 0.2106 ± 0.0019 | 0.0242 ± 0.0001 | 0.0134 | 423,974 |
+
+- **DFL / NB / Gamma 次数与强度辅助头**：`pipeline/losses.py` 实现 33 箱 DFL（0、1..10、10.5..400 共 22 个对数箱）、NB(mu, alpha) 次数 NLL、Gamma(mu_I, k) 强度 NLL 与 n≥2 平滑 L1 辅助项；`near` 双种子单变量对照（`dfl_gamma` vs `nb_gamma`）见 `results/ppt5_count_intensity.md` 与 `results/ppt5_report.md`。辅助头不写入正式 manifest。
+- **Brier 分解**：`pipeline/losses.py` 实现 Brier = Reliability − Resolution + Uncertainty 的精确分组分解；官方 near test 诊断见 `results/ppt5_report.md` 第 1.5 节。
+- **限制**：本机 CPU-only，正式模型仍为 `compact_cpu`（1 epoch / 956 步）；未复现 PPT 的 `swin_m` 规模与 1 km/27 通道参考输入；扩展结果不代表 GPU 充分训练上限。
+
+## 9. 复现
 
 ```powershell
 python scripts/01_data_check.py
 python scripts/etl_parquet_duckdb.py
 python scripts/02_train_model.py --steps 956 --seeds 42 2026
 python scripts/03_train_experiment.py --steps 956 --seeds 42 2026
+python scripts/04_ppt5_verify.py
+python scripts/05_train_ppt5_aux.py --steps 956 --seeds 42 2026
 ```
