@@ -1,210 +1,89 @@
 <!doctype html>
 <html lang="zh-CN">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>底座联调检测页（占位页面，A 可整目录自由替换）</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      --bg: #0f172a;
-      --card: #1e293b;
-      --border: #334155;
-      --text: #e2e8f0;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --ok: #22c55e;
-      --warn: #f59e0b;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 20px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
-    }
-    .banner {
-      background: rgba(245, 158, 11, 0.14);
-      border: 1px solid var(--warn);
-      border-radius: 8px;
-      padding: 12px 16px;
-      margin-bottom: 18px;
-      font-size: 14px;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-      gap: 16px;
-    }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 16px;
-    }
-    h1 { margin: 0 0 8px; font-size: 20px; }
-    h2 { margin: 0 0 10px; font-size: 15px; color: var(--accent); }
-    button {
-      background: var(--accent);
-      color: #082f49;
-      border: none;
-      border-radius: 6px;
-      padding: 6px 12px;
-      font-weight: 600;
-      cursor: pointer;
-      margin-right: 8px;
-      margin-bottom: 8px;
-    }
-    button.secondary { background: #475569; color: #f8fafc; }
-    input {
-      background: #0f172a;
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 6px 10px;
-      width: 100%;
-      margin-bottom: 8px;
-    }
-    pre {
-      background: #020617;
-      border: 1px solid var(--border);
-      border-radius: 6px;
-      padding: 10px;
-      font-size: 12px;
-      max-height: 240px;
-      overflow: auto;
-      white-space: pre-wrap;
-      word-break: break-all;
-      margin: 8px 0 0;
-    }
-    a { color: var(--accent); }
-    .meta { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
-  </style>
-</head>
-<body>
-  <h1>雷电风险预测与智能体 — 底座路由联调检测页</h1>
-  <div class="meta">
-    对外口径：某地区电网 10 kV 线路脱敏样本（2026） · 交互式接口文档：<a href="/docs" target="_blank">/docs</a>
-  </div>
-  <div class="banner">
-    <strong>占位提示：</strong>当前页面仅为零依赖路由探针，供三方快速验证 FastAPI 网关、SSE 流与 Agent 接口是否畅通。
-    <strong>A 同学（M4）可按自选前端框架与绘图库完全替换整个 <code>dashboard/</code> 目录。</strong>
-  </div>
-
-  <div class="grid">
-    <div class="card">
-      <h2>1. 健康检查与元信息（/api/health &amp; /api/meta）</h2>
-      <button onclick="checkHealth()">请求 /api/health</button>
-      <button class="secondary" onclick="checkMeta()">请求 /api/meta</button>
-      <pre id="out-system">点击按钮测试...</pre>
-    </div>
-
-    <div class="card">
-      <h2>2. 按帧查询（/api/frames/1395）</h2>
-      <button onclick="checkFrame(1395)">查询 2026-06-15 12:45（帧 1395）</button>
-      <button class="secondary" onclick="checkFrame(9999)">测试越界中文错误（帧 9999）</button>
-      <pre id="out-frame">点击按钮测试...</pre>
-    </div>
-
-    <div class="card">
-      <h2>3. SSE 实时回放流（/api/realtime/stream）</h2>
-      <button onclick="startSSE()">启动 5 帧快速 SSE 试推</button>
-      <button class="secondary" onclick="stopSSE()">停止监听</button>
-      <pre id="out-sse">等待启动 SSE...</pre>
-    </div>
-
-    <div class="card">
-      <h2>4. 雷电智能体对话（POST /api/agent/chat）</h2>
-      <input id="agent-input" value="结合实况落雷与格点概率，研判 FDR-05 在 2026-06-15 12:45 的雷电风险" />
-      <button onclick="askAgent()">发送问句</button>
-      <button class="secondary" onclick="askAgent('2026-06-16 下午带电作业风险如何？')">测试超范围拒答</button>
-      <pre id="out-agent">点击按钮测试...</pre>
-    </div>
-  </div>
-
-  <script>
-    let sseSource = null;
-
-    function show(id, data) {
-      document.getElementById(id).textContent =
-        typeof data === "string" ? data : JSON.stringify(data, null, 2);
-    }
-
-    async function checkHealth() {
-      const res = await fetch("/api/health");
-      show("out-system", await res.json());
-    }
-
-    async function checkMeta() {
-      const res = await fetch("/api/meta");
-      const data = await res.json();
-      show("out-system", {
-        ok: data.ok,
-        is_mock: data.is_mock,
-        grid: data.grid,
-        products: data.products,
-        lines_count: data.lines ? data.lines.length : 0,
-        towers_count: data.towers ? data.towers.length : 0
-      });
-    }
-
-    async function checkFrame(idx) {
-      const res = await fetch(`/api/frames/${idx}?product=1h_3h&head=1`);
-      const data = await res.json();
-      if (!data.ok) {
-        show("out-frame", data);
-        return;
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#00766b" />
+    <title>配电网雷电监测与研判系统 · 10 kV</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%233bf1db' d='M13 1 3 14h8l-2 9 12-14h-9z'/%3E%3C/svg%3E"
+    />
+    <style>
+      #board-update[hidden] {
+        display: none;
       }
-      show("out-frame", {
-        ok: data.ok,
-        is_mock: data.is_mock,
-        frame_idx: data.frame_idx,
-        frame_time: data.frame_time,
-        product: data.product,
-        head_name: data.head_name,
-        grid_shape: [data.prob_grid.length, data.prob_grid[0].length],
-        kpi: data.kpi,
-        top3_lines: data.line_risks.slice(0, 3)
-      });
-    }
-
-    function stopSSE() {
-      if (sseSource) {
-        sseSource.close();
-        sseSource = null;
+      #board-update {
+        /* Centre the notice in the free space between the title and navigation. */
+        --unit: min(100vw / 1920, 100vh / 1080);
+        position: fixed;
+        z-index: 9999;
+        top: calc(50% - 494 * var(--unit));
+        left: calc(50% - 370 * var(--unit));
+        transform: translate(-50%, -50%);
+        padding: 0.55em 0.85em;
+        white-space: nowrap;
+        border: 1px solid #009989;
+        border-radius: 6px;
+        background: white;
+        color: #006a60;
+        font: 600 calc(18 * var(--unit)) system-ui;
+        box-shadow: 0 3px 14px #002c2c30;
+        cursor: pointer;
       }
-    }
+    </style>
+  </head>
+  <body style="background: #e9efee; margin: 0">
+    <div id="app">
+      <div style="color: #2e6562; padding: 10vh; font: 18px system-ui">
+        配电网雷电监测与研判系统　正在加载本地资源…
+        <p style="font-size: 14px">若长时间未加载，请在 dashboard 目录执行 npm ci 和 npm run build。</p>
+      </div>
+    </div>
+    <button id="board-update" hidden>刷新至新版 ↻</button>
+    <script>
+      ;(async () => {
+        const offline = location.protocol === 'file:'
+        async function readVersion() {
+          try {
+            const response = await fetch('./assets/version.json', {
+              cache: 'no-store',
+              signal: AbortSignal.timeout(4000),
+            })
+            if (!response.ok) return
+            const { version } = await response.json()
+            if (/^[0-9a-f]{12}$/.test(version)) return version
+          } catch {
+            // A rebuild can briefly leave the manifest unavailable.
+          }
+        }
 
-    function startSSE() {
-      stopSSE();
-      const out = document.getElementById("out-sse");
-      out.textContent = "已连接 SSE 流...\n";
-      sseSource = new EventSource("/api/realtime/stream?day=2026-06-15&speed=4&start=50&max_frames=5");
-      sseSource.addEventListener("frame", (ev) => {
-        const d = JSON.parse(ev.data);
-        out.textContent += `[frame ${d.frame_idx}] event_time=${d.event_time} progress=${d.progress_pct}% max_p=${d.frame.kpi.max_grid_prob}\n`;
-      });
-      sseSource.addEventListener("complete", (ev) => {
-        out.textContent += `[complete] ${ev.data}\n`;
-        stopSSE();
-      });
-      sseSource.onerror = () => {
-        out.textContent += "[断流 / 连接关闭] 等待数据或后端服务重启。\n";
-        stopSSE();
-      };
-    }
+        const current = offline ? null : await readVersion()
+        const suffix = offline ? '' : '?v=' + (current || Date.now())
+        const style = document.createElement('link')
+        style.rel = 'stylesheet'
+        style.href = './assets/board.css' + suffix
+        document.head.append(style)
+        const script = document.createElement('script')
+        script.src = './assets/board.js' + suffix
+        document.body.append(script)
 
-    async function askAgent(overrideQuery) {
-      const query = overrideQuery || document.getElementById("agent-input").value;
-      const res = await fetch("/api/agent/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query })
-      });
-      show("out-agent", await res.json());
-    }
-  </script>
-</body>
+        if (!current) return
+        const update = document.getElementById('board-update')
+        async function checkForUpdate() {
+          if (document.hidden || !update.hidden) return
+          const next = await readVersion()
+          if (!next || next === current) return
+          update.hidden = false
+          update.onclick = () => {
+            const url = new URL(location.href)
+            url.searchParams.set('build', next)
+            location.replace(url)
+          }
+        }
+        document.addEventListener('visibilitychange', checkForUpdate)
+        setInterval(checkForUpdate, 30000)
+      })()
+    </script>
+  </body>
 </html>

@@ -1,0 +1,478 @@
+header .icon,
+header .date {
+  color: #d4e5e1;
+}
+header .icon:hover,
+header nav a:hover {
+  color: #fbfff9;
+}
+header .ai {
+  background: #e1efe7;
+  color: #0e5b51;
+  border: 1px solid #ffffff26;
+  box-shadow: none;
+}
+header .ai:hover {
+  background: #c5eddd;
+  color: #12443d;
+}
+header .brand small {
+  letter-spacing: 3px;
+  font-weight: 600;
+}
+.indicator:after {
+  height: 3px;
+}
+.kpis {
+  gap: 13px;
+}
+.k-label svg {
+  border-radius: 7px;
+}
+.k-label {
+  color: #43585c;
+  font-weight: 500;
+}
+.k-number {
+  letter-spacing: -0.6px;
+  color: #142e34;
+}
+.k-number > span:last-child {
+  color: #6b7c80;
+}
+.metricCard {
+  background: linear-gradient(110deg, #fff 68%, color-mix(in srgb, var(--tone) 3%, white));
+  border-radius: 13px;
+}
+.metricCard:hover {
+  background: white;
+  box-shadow: 0 7px 22px #24484216;
+}
+.spark {
+  height: 47px;
+  right: 21px;
+}
+h2 {
+  letter-spacing: 0.45px;
+}
+h2 svg {
+  color: #157669;
+}
+.chartNote {
+  color: #657b7a;
+  margin-top: 5px;
+}
+.tabs {
+  background: #eef3f2;
+}
+.tabs button.on {
+  color: #0d695c;
+  box-shadow: 0 1px 4px #27433620;
+  border-radius: 6px;
+}
+.bar div {
+  background: linear-gradient(90deg, #4ca999, #168876);
+}
+.stack section,
+.metricCard,
+footer {
+  box-shadow: 0 2px 4px #24494405;
+}
+.stack h2 {
+  font-size: 19px;
+}
+.geo canvas.terrain-base {
+  z-index: -2;
+  pointer-events: none;
+}
+.geo canvas.strike-layer {
+  pointer-events: none;
+  z-index: 0;
+}
+.maptools,
+.zoom {
+  gap: 7px;
+}
+.maptools {
+  align-items: center;
+}
+.maptools button[title='地图图层'] {
+  padding: 0 11px;
+}
+.maptools button[title='地图图层'] svg:last-child {
+  width: 14px;
+}
+.maptools .view-switch {
+  display: flex;
+  align-items: center;
+  position: relative;
+  isolation: isolate;
+  padding: 4px;
+  border: 1px solid;
+  margin-right: 5px;
+}
+.view-switch:before {
+  content: '';
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  width: 106px;
+  transform: translateX(100%);
+  transition: transform 0.39s cubic-bezier(0.18, 0.81, 0.17, 1);
+  z-index: -1;
+}
+.view-switch.isTerrain:before {
+  transform: translateX(200%);
+}
+.view-switch.isPlan:before {
+  transform: translateX(0);
+}
+.maptools .view-switch button {
+  height: 33px;
+  width: 106px;
+  background: transparent !important;
+  border: 0;
+  box-shadow: none;
+  transition: color 0.3s;
+  gap: 6px;
+}
+.maptools .view-switch button[aria-pressed='true'] {
+  font-weight: 700;
+}
+.maptools .view-switch button svg {
+  width: 17px !important;
+  height: 17px;
+}
+.geo .distance {
+  font: 400 14px 'Microsoft YaHei';
+}
+.geo .map-key {
+  padding: 12px 15px;
+}
+.coords {
+  font:
+    600 16px Rajdhani,
+    Arial;
+  color: #127864;
+}
+.geo .hover,
+.selected-point {
+  box-shadow: 0 6px 22px #0418172b;
+}
+.selected-point {
+  min-width: 182px;
+  left: 17px;
+  top: 189px;
+}
+.selected-point .coords {
+  font-size: 17px;
+  color: #097365;
+}
+.selected-point b {
+  color: #274249 !important;
+}
+.geo .pulse-readout {
+  position: absolute;
+  top: 178px;
+  left: 23px;
+  display: flex;
+  flex-direction: column;
+  height: 64px;
+  align-items: flex-start;
+  font-size: 14px;
+  text-align: left;
+  gap: 4px;
+  padding: 7px 10px;
+  border-left: 2px solid var(--pulse-tone);
+  background: linear-gradient(90deg, #0a222bd6, transparent);
+  color: #bed6d5;
+  overflow: hidden;
+}
+.pulse-readout svg {
+  fill: var(--pulse-tone);
+  stroke: var(--pulse-tone);
+  height: 15px;
+  width: 15px;
+  position: absolute;
+  top: 9px;
+  left: 10px;
+}
+.pulse-readout span {
+  padding-left: 20px;
+}
+.pulse-readout b {
+  font: 600 16px var(--digit);
+  color: var(--pulse-tone);
+}
+.jump-enter-active,
+.jump-leave-active {
+  transition:
+    transform 0.17s,
+    opacity 0.17s;
+}
+.jump-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+.jump-leave-to {
+  opacity: 0;
+  transform: translateY(-8px);
+}
+.peak-marker {
+  position: absolute;
+  pointer-events: none;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: 1;
+  will-change: transform;
+}
+.peak-marker:before,
+.peak-marker:after,
+.peak-marker i {
+  position: absolute;
+  content: '';
+  width: 28px;
+  height: 16px;
+  border: 1.5px solid #ffdd83;
+  border-radius: 100%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 12px #fcac3277;
+}
+.peak-marker:after {
+  width: 12px;
+  height: 12px;
+  background: #ffba3c;
+  border: 2px solid white;
+  box-shadow: 0 0 9px 3px #ffae4c9c;
+}
+.peak-marker i {
+  animation: ping-peak 2.6s ease-out infinite;
+}
+.plan .peak-marker:before,
+.plan .peak-marker i {
+  height: 28px;
+}
+@keyframes ping-peak {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.7);
+  }
+  82%,
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.84);
+  }
+}
+.peak-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 196px;
+  height: 80px;
+  text-align: left;
+  display: grid;
+  gap: 1px;
+  padding: 7px 12px 8px;
+  color: #fdf8e9;
+  justify-content: stretch;
+  background: linear-gradient(115deg, #353329f5, #1b2929f5);
+  border: 1px solid #eac075bd;
+  border-radius: 9px;
+  box-shadow: 0 5px 17px #02151638;
+  transition:
+    background 0.3s,
+    border-color 0.3s;
+  will-change: transform;
+}
+.peak-label:hover {
+  color: white;
+  border-color: #fff0ac;
+  background: #41402d;
+}
+.peak-label > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.peak-label > div:nth-child(2) {
+  font-size: 14px;
+  color: #ffefcc;
+}
+.peak-label svg {
+  width: 15px;
+  height: 15px;
+}
+.peak-label strong {
+  font: 700 21px var(--digit);
+  color: #ffda84;
+}
+.empty-peak {
+  position: absolute;
+  top: 89px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #acc8c2;
+  font-size: 15px;
+}
+.float-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: #17685b;
+}
+.float-switch svg {
+  width: 18px;
+  height: 18px;
+}
+.axis-hint {
+  position: absolute;
+  top: 0;
+  right: 0;
+  font-size: 13px;
+  color: #6d8182;
+}
+.metricChart,
+.metricTicks {
+  margin-left: 52px;
+}
+.metricChart {
+  background: linear-gradient(#e0e9e6 1px, transparent 1px) center top/100% 50%;
+  border-bottom: 1px solid #cbdad5;
+  border-left: 1px solid #cbdad5;
+}
+.metricChart button {
+  position: relative;
+}
+.valueTick {
+  position: absolute;
+  right: calc(100% + 8px);
+  font: 600 14px Rajdhani;
+  color: #607674;
+  transform: translateY(50%);
+}
+.metricScroll strong,
+.metricScroll span,
+.modal p,
+.chat p,
+.chat .welcome button {
+  color: #355052;
+}
+.metricScroll button:hover strong,
+.metricScroll button:hover span {
+  color: var(--tone);
+}
+.metricScroll {
+  scroll-behavior: smooth;
+}
+.metricChart i {
+  background: color-mix(in srgb, var(--tone) 60%, white);
+}
+.chartNote {
+  font-size: 14px;
+}
+.sourceNote {
+  font-size: 14px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *:before,
+  *:after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.peak-xy {
+  font: 600 15px var(--digit);
+  color: #ecdab7;
+  letter-spacing: 0.3px;
+}
+.peak-label {
+  background: linear-gradient(115deg, #352f23, #202c2b);
+  border-color: #f5c361;
+}
+.peak-label:hover {
+  box-shadow: 0 0 0 3px #ffcc661a;
+}
+.peak-label > div:first-child span {
+  font-weight: 600;
+}
+.peak-label strong {
+  font-size: 22px;
+}
+.peak-marker {
+  pointer-events: none;
+}
+.geo .selected-point > div:last-child {
+  color: #253e44;
+  font-size: 16px;
+}
+.geo .maptools {
+  z-index: 3;
+}
+.geo .options {
+  z-index: 6;
+}
+.geo .maptools button[aria-label='雷电脉冲'] {
+  padding: 0 10px;
+}
+.geo .empty-peak {
+  top: 80px;
+}
+.drill .metricChart {
+  border-color: #c8d6d4;
+}
+
+.geo .maptools button[aria-label='雷电脉冲']::after {
+  content: none;
+}
+.maptools button[aria-label='雷电脉冲'] {
+  font-weight: 500;
+}
+.geo .selected-point div:last-child {
+  color: #183f42;
+}
+.geo .selected-point .coords {
+  color: #086256;
+}
+.geo .selected-point button {
+  color: #506766;
+}
+label.float-switch {
+  min-width: 130px;
+  justify-content: flex-end;
+}
+.map-caption h2:before {
+  height: 15px;
+  width: 3px;
+}
+
+.swellRange {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.swellRange b {
+  width: 42px;
+  text-align: right;
+  font: 700 16px var(--digit);
+  color: #1c4c45;
+}
+.swellRange input {
+  width: 109px;
+  height: 5px;
+  appearance: none;
+  border-radius: 10px;
+  margin: 0;
+  background: linear-gradient(to right, #178b79 var(--ratio, 0%), #dbe4e2 var(--ratio, 0%));
+}
+.displayModes:has(.swellRange) label.float-switch {
+  min-width: auto;
+}
+.displayModes:has(.swellRange) .float-switch svg {
+  display: none;
+}

@@ -1,0 +1,25 @@
+{
+  "name": "thunder-board",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vue-tsc --noEmit && vite build",
+    "dev": "vite build --watch",
+    "test": "python -m unittest discover -s tests -v",
+    "prebuild": "node sync-review.mjs",
+    "predev": "node sync-review.mjs"
+  },
+  "dependencies": {
+    "@fontsource/rajdhani": "^5.2.5",
+    "echarts": "^5.6.0",
+    "lucide-vue-next": "^0.468.0",
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.2.3",
+    "prettier": "^3.5.3",
+    "typescript": "~5.8.3",
+    "vite": "^6.3.5",
+    "vue-tsc": "^2.2.10"
+  }
+}
