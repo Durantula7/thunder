@@ -1,12 +1,13 @@
-# `realtime/` 实时回放与流式链路目录（B 同学领地）
+# A 的历史回放与微批校验
 
-本目录归 **B 同学（M5）** 自主设计与维护，任务书核心交付路径参考：
+按仓库根目录 README 与三人分工，A 实现 /api/replay 和 /api/replay/status。C 以 FastAPI router 形式挂载，状态从 app.state.release_version 读取。单机预览入口和部署命令见 dashboard/README.md。
 
-- `realtime/replay_producer.py`：历史事件时间回放 Producer（有 Kafka/Flink 环境时）
-- `realtime/flink_sql/`：Flink SQL 15 min 滚动窗口与水位线配置（有环境时）
-- `realtime/replay_gateway.py`：本地 SSE 回放网关或 Kafka 消费装配网关
+## 事件语义
 
-## 对接统一网关的两种方式
+GET /api/replay?date=2026-06-15&start=51&speed=1&loop=0&product=near&head=1
 
-1. **方式一（插件注入，推荐）**：实现 `backend.providers.RealtimeProvider` 协议，并调用 `backend.registry.register_realtime_provider(your_provider)`，即可无缝接管 `GET /api/realtime/stream`；
-2. **方式二（直接接管路由）**：直接修改 `backend/routes_realtime.py` 内部逻辑，保持 [API_AND_DATA_CONTRACTS.md](../docs/contracts/API_AND_DATA_CONTRACTS.md) 中定义的 SSE `event: frame` / `event: complete` 载荷格式即可与前端大屏无痛联调。
+- start 是日内 0 至 95，frame_id 为全月编号，事件时间使用虚拟当地时间。replay_ts 为带时区的真实推送时间。默认每 800 ms 推进一帧，除以倍速。
+- frame 的 id 从 1 递增。after_id 优先于 Last-Event-ID，恢复时使用相同起始帧。loop=1 时跨循环不重置序号。有限流使用 end 结束，前端关闭 EventSource。低速时有 heartbeat。版本变化使用 stream_error。
+- 浏览器在断流时停帧，显示等待。暂停、换页或换日期关闭连接。页面接帧后只替换同一帧相关的读数，不生成模拟事件。
+- 运行 `python realtime/microbatch.py` 从真实数据生成 results/handoff_a_microbatch.json，供 pipeline.m2.write_m2_reports 读取。事件按分钟成批进入 15 分钟窗口，水位线为最大已见事件时间减 15 分钟。对已关闭窗口丢弃迟到事件，按行号去重，有限输入结束时关闭尾窗。
+- 本地 SSE 与微批实验没有验证 Kafka 或 Flink。需要单独在可用的流处理环境部署后验证窗口、背压和 checkpoint。
