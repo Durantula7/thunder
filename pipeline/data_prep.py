@@ -300,6 +300,42 @@ def make_resources(product: str) -> FeatureResources:
     )
 
 
+FEATURE_NAMES_V1: tuple[str, ...] = (
+    "count_15m",
+    "max_abs_ka",
+    "roll_1h",
+    "roll_3h",
+    "roll_6h",
+    "nb3_1h",
+    "nb5_1h",
+    "active_ratio",
+    "cum_10km_1h",
+    "history_valid",
+    "weather_precip",
+    "weather_temp",
+    "weather_rh",
+    "weather_press",
+    "weather_ws",
+    "weather_missing_precip",
+    "weather_missing_temp",
+    "weather_missing_rh",
+    "weather_missing_press",
+    "weather_missing_ws",
+    "weather_coverage",
+    "norm_row",
+    "norm_col",
+    "center_distance",
+)
+# PPT P20/P21 的 27 通道参考输入：在已校验的 24 个因果特征上增加 3 个
+# 严格只使用 t-1 及更早帧的特征，适配 2 km 课程数据。
+FEATURE_NAMES_V2: tuple[str, ...] = FEATURE_NAMES_V1 + (
+    "max_abs_ka_roll_6h",
+    "cum_10km_3h",
+    "trend_1h_vs_prev_1h",
+)
+FEATURE_CHANNELS_V1: int = len(FEATURE_NAMES_V1)
+FEATURE_CHANNELS_V2: int = len(FEATURE_NAMES_V2)
+
 _ROW_NORM = np.arange(C.ROWS, dtype=np.float32)[:, None] / (C.ROWS - 1)
 _COL_NORM = np.arange(C.COLS, dtype=np.float32)[None, :] / (C.COLS - 1)
 _CR = (C.ROWS - 1) / 2.0
@@ -322,16 +358,31 @@ def _rolling_from_cum(cum: np.ndarray, fs: np.ndarray, width: int) -> np.ndarray
     return out
 
 
-def build_feature_sample(resources: FeatureResources, t: int) -> np.ndarray:
-    """构建起报帧 t 的 [24, 24, 65, 71] float32 因果特征。
+def build_feature_sample(
+    resources: FeatureResources,
+    t: int,
+    *,
+    feature_set: str = "v1_24",
+) -> np.ndarray:
+    """构建起报帧 t 的因果特征。
 
-    通道顺序：
+    - ``v1_24``：历史 24 通道（旧正式发布版本使用，保持完全不变）；
+    - ``v2_27``：在 24 通道后追加 3 个只依赖 t-1 及更早帧的特征，对齐
+      PPT P20/P21 的 27 通道参考输入；仍是课程 2 km 网格。
+
+    通道顺序（v1）：
       0 count_15m(log1p)  1 max_abs_ka/100  2 roll_1h(log1p)  3 roll_3h(log1p)  4 roll_6h(log1p)
       5 nb3_1h(log1p)     6 nb5_1h(log1p)   7 active_ratio    8 cum_10km_1h(log1p)  9 history_valid
       10..14 weather 5 要素（训练段标准化后填充值）
       15..19 weather 缺测标识
       20 cover           21 norm_row        22 norm_col       23 center_distance
+    v2 追加：
+      24 max_abs_ka_roll_6h/100
+      25 cum_10km_3h(log1p)
+      26 trend_1h_vs_prev_1h = log1p(最近1h) - log1p(再前1h)
     """
+    if feature_set not in ("v1_24", "v2_27"):
+        raise ValueError(f"未知 feature_set: {feature_set}")
     if not (0 <= t < C.ORIGIN_FRAMES):
         raise ValueError(f"起报帧越界: {t}")
 
@@ -382,7 +433,26 @@ def build_feature_sample(resources: FeatureResources, t: int) -> np.ndarray:
     static[18] = _DIST_CENTER
 
     x[:, 5:, :, :] = static[None, :, :, :]
-    return x
+    if feature_set == "v1_24":
+        return x
+
+    # v2 的 3 个特征：起点均严格早于 t，不读取 frames[t:] 的任何数据。
+    extra = np.zeros((C.HISTORY_FRAMES, 3, C.ROWS, C.COLS), dtype=np.float32)
+    if t > 0:
+        # 24: 过去 6h（t-24..t-1）逐格最大绝对电流
+        extra[:, 0] = resources.max_abs[max(0, t - 24) : t].max(axis=0)[None, :, :] / 100.0
+        # 25: 过去 3h（t-12..t-1）10 km 邻域累计次数
+        lo3 = max(0, t - 12)
+        origin_3h = (resources.cum[t] - resources.cum[lo3]).astype(np.float32)
+        cum10_3h = convolve(origin_3h, _KDISK5, mode="constant", cval=0.0)
+        extra[:, 1] = np.log1p(cum10_3h)[None, :, :]
+        # 26: 最近 1h 相比再前 1h 的 log 计数趋势（仍全部是 t 之前）
+        lo4 = max(0, t - 4)
+        lo8 = max(0, t - 8)
+        recent = (resources.cum[t] - resources.cum[lo4]).astype(np.float32)
+        previous = (resources.cum[lo4] - resources.cum[lo8]).astype(np.float32)
+        extra[:, 2] = (np.log1p(recent) - np.log1p(previous))[None, :, :]
+    return np.concatenate([x, extra], axis=1)
 
 
 class LightningRiskDataset:

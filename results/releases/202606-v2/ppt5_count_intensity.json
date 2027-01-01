@@ -1,0 +1,69 @@
+{
+  "schema": "ppt5-count-intensity-v1",
+  "release": "202606-v2",
+  "generated_at": "2027-01-01T23:41:37+08:00",
+  "ok": true,
+  "meta": {
+    "fit_split": "train",
+    "empty_bins": 0,
+    "max_train_count": 487,
+    "frac_n_ge_1": 0.036159,
+    "frac_n_ge_2": 0.018444,
+    "max_edge": 400.0,
+    "n_bins": 33
+  },
+  "runs": [
+    {
+      "variant": "dfl_gamma",
+      "n": 2,
+      "seeds": [
+        2026,
+        42
+      ],
+      "test_count_nll_mean": 0.1374,
+      "test_count_nll_std": 0.0008,
+      "test_count_mae_mean": 0.3998,
+      "test_count_mae_std": 0.0555,
+      "test_gamma_nll_mean": 17.6541,
+      "test_gamma_nll_std": 0.1384,
+      "test_intensity_mae_mean": 4.0676,
+      "test_intensity_mae_std": 0.013,
+      "val_count_nll_mean": 0.0428,
+      "params": [
+        71550326,
+        71550326
+      ],
+      "train_seconds_mean": 277.7
+    },
+    {
+      "variant": "nb_gamma",
+      "n": 2,
+      "seeds": [
+        2026,
+        42
+      ],
+      "test_count_nll_mean": 0.1368,
+      "test_count_nll_std": 0.0001,
+      "test_count_mae_mean": 0.2053,
+      "test_count_mae_std": 0.0026,
+      "test_gamma_nll_mean": 17.6627,
+      "test_gamma_nll_std": 0.0439,
+      "test_intensity_mae_mean": 4.0614,
+      "test_intensity_mae_std": 0.0079,
+      "val_count_nll_mean": 0.0404,
+      "params": [
+        71546296,
+        71546296
+      ],
+      "train_seconds_mean": 434.87
+    }
+  ],
+  "raw_run_ids": [
+    "swin_m__near__dfl_gamma__seed2026",
+    "swin_m__near__dfl_gamma__seed42",
+    "swin_m__near__nb_gamma__seed2026",
+    "swin_m__near__nb_gamma__seed42"
+  ],
+  "conclusion": "test 次数 NLL：DFL 0.1374±0.0008，NB 0.1368±0.0001；次数 MAE：DFL 0.3998±0.0555，NB 0.2053±0.0026。",
+  "note": "完整 swin_m + 27 通道上同主干、同数据、同切分、同预算；仅次数头损失 DFL vs NB 不同；Gamma 强度头相同；test 只做最终报告；不进入 artifacts。"
+}

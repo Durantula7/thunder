@@ -18,6 +18,9 @@
 | `scripts/lightning_agent.py` | M6 | C | 已实现 | LangGraph 主子图、单句或连续对话、模型探测和评测入口 |
 | `scripts/06_eval_m6_agent.py` | M6 | C | 已实现 | 运行隔离评测，记录来源、轨迹和未验证项 |
 | `scripts/export_openapi.py` | 1.1.0 | C | 已实现 | 从正式应用导出接口契约 |
+| `scripts/06_train_swin_m.py` | M3（完整 swin_m / v2） | **B** | 已实现 | GPU 训练完整 4 阶段 27 通道 swin_m：official/all/aux/transformer smoke；支持断点续跑与 run 日志 |
+| `scripts/07_publish_swin_m.py` | M3（v2 发布） | **B** | 已实现 | 生成 `results/releases/202606-v2/` 报告并发布 `artifacts/202606-v2/`，不覆盖 v1 |
+| `scripts/08_swin_m_compute_smoke.py` | M3（GPU 门禁） | **B** | 已实现 | 实测完整 swin_m 在 4060 8GB 的前向/反向/显存/耗时，写 `compute_smoke_swin_m.json` |
 
 C 侧命令、依赖和数据开关见[部署说明](../deploy/README.md)。
 
