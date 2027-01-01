@@ -1,0 +1,15 @@
+{
+  "date": "2026-06-15",
+  "ok": true,
+  "source": "local CSV event-time simulation",
+  "in_grid_events": 12076,
+  "minute_batches": 566,
+  "windows": 96,
+  "cells_checked": 443040,
+  "watermark_minutes": 15,
+  "count_and_max_abs_ka_mismatches": 0,
+  "late_dropped": 1,
+  "duplicates_dropped": 1,
+  "flushed": true,
+  "kafka_flink_verified": false
+}

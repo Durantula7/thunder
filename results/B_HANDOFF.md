@@ -114,3 +114,14 @@ python -m pytest tests -q
 ```
 
 > `artifacts/202606-v1/`、`data/processed/`、`data/warehouse/` 均已 gitignore；原始 CSV 未复制进仓库、未上传。
+
+---
+
+## 完整 swin_m GPU 版本（202606-v2，2027-01-01）
+
+- 新模型：4 阶段 Swin-V2 + 3 个局部 MoE block，约 7,155 万参数；输入为 2 km × 24 帧 × 27 个因果通道（原 24 特征 + 3 个只依赖 t-1 及更早帧的新特征）；详见 `docs/swin_m_design.md`。
+- 新发布：`artifacts/202606-v2/`（不覆盖 `artifacts/202606-v1/`）；C 侧审计与报告在 `results/releases/202606-v2/`，包含 `metrics.json`（102 条指标）、`experiments.json`（16 组实验）、`split.json`、`data_quality.json`、模型卡/评估/消融/PPT5/Transformer/辅助头报告与 `HANDOFF.md`。
+- 训练：RTX 4060 Laptop 8GB，CUDA PyTorch 2.12.1+cu130，bf16 AMP，batch 24（显存约 5.1GB，实测见 `compute_smoke_swin_m.json`）；8 epoch 预算，val 早停 patience=3；三产品各 2 种子、near 5 个消融各 2 种子、DFL/NB+Gamma 辅助头各 2 种子、2 层 4 头因果 Transformer 2 种子，全部完成。
+- C 切换：`$env:THUNDER_ARTIFACTS_DIR="artifacts"; $env:LIGHTNING_RELEASE="202606-v2"`；绑定审计 `python -m server.release bind-audit --version 202606-v2 --source results/releases/202606-v2`。已实测 `server.release check --require-predictions` 返回 `status=ready`，`getMetrics`/`listExperiments` 可读；回退仍可设 `LIGHTNING_RELEASE="202606-v1"`。
+- 边界：PPT 的 1 km × 27 通道是参考项目输入口径；课程数据只有 2 km，本版为 2 km × 24 帧 × 27 因果通道，未伪造 1 km。辅助头与 Transformer 不进入 artifacts。
+- 旧 `202606-v1` 文件与指标未改动。
