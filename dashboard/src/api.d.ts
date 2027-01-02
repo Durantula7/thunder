@@ -17,7 +17,8 @@ export type ReplayFrame = { "frame_id": number; "frame_time": string; "replay_ts
 export type ReplayEnd = { "last_frame_id": number; "progress": 1; };
 export type ChatInput = { "session_id": string; "message": string; "context"?: { "time"?: string; "product"?: "near" | "h1x24" | "h3x8"; "head"?: number; "line_id"?: string; }; "client_message_id"?: string; };
 export type Chat = { "version": string; "request_id": string; "answer": string; "plan": Array<string>; "steps": Array<string>; "sources": Array<string>; "trace_id": string; "report_id": string | null; "planner": "rule" | "llm"; "selection": { "frame_time": string; "frame_id": number; "product": "near" | "h1x24" | "h3x8"; "head": number; "model_version": string; "line_id": string | null; } | null; "status"?: "answered" | "need_input" | "refused" | "max_iterations" | "tool_error"; "session_id"?: string; "iterations"?: number; };
-export type Evidence = { "id": string; "tool": string; "source": string; "query_summary"?: string; "version"?: string; "model_version"?: string | null; "trace_id"?: string; };
+export type RegulationRef = { "reg_id": string; "title": string; "code": string; };
+export type Evidence = { "id": string; "tool": string; "source": string; "query_summary"?: string; "version"?: string; "model_version"?: string | null; "trace_id"?: string; "call_id"?: string; "result_summary"?: string; "reg_ids"?: Array<string>; "regulations"?: Array<RegulationRef>; };
 export type Report = { "version": string; "request_id": string; "frame_time": string; "frame_id": number; "product": "near" | "h1x24" | "h3x8"; "head": number; "model_version": string; "markdown": string; "evidence": Array<Evidence>; "report_id"?: string; "created_at"?: string; "trace_id"?: string; };
 export type FileRecord = { "path": string; "sha256": string; "size_bytes": number; };
 export type HealthItem = { "name": string; "status": "ready" | "missing" | "degraded" | "disabled"; "detail": string; };
@@ -48,8 +49,8 @@ export type Session = { "version": string; "request_id": string; "session_id": s
 export type Turn = { "message_id": string; "message": string; "created_at": string; "response": Chat; };
 export type History = { "version": string; "request_id": string; "session_id": string; "items": Array<Turn>; "total": number; "next_offset": number | null; };
 export type TraceStep = { "iteration": number; "agent": string; "tool": "query_lightning" | "query_grid_probability" | "assess_line_risk" | "rank_risk_lines" | "search_measures" | "get_data_capabilities" | "build_report"; "query_summary": string; "ok": boolean; "summary": string; "elapsed_ms": number; "sources": Array<string>; "error": string | null; };
-export type Trace = { "version": string; "request_id": string; "trace_id": string; "status": string; "steps": Array<TraceStep>; "evidence": Array<Evidence>; };
-export type Measure = { "measure_id": string; "category": string; "measure_text": string; "applicable_voltage": string; "citation": string; "priority": number; "reg_ids": Array<string>; };
+export type Trace = { "version": string; "request_id": string; "trace_id": string; "status": string; "steps": Array<TraceStep>; "evidence": Array<Evidence>; "iterations"?: number; "model_calls"?: number; "elapsed_ms"?: number; };
+export type Measure = { "measure_id": string; "category": string; "measure_text": string; "applicable_voltage": string; "citation": string; "priority": number; "reg_ids": Array<string>; "source_type"?: string; };
 export type Measures = { "version": string; "request_id": string; "items": Array<Measure>; };
 export type Regulation = { "version": string; "request_id": string; "reg_id": string; "title": string; "code": string; "issuer": string; "year": number | null; "relevant_content": string; "citation": string; };
 export type ReportRequest = { "time": string; "product": "near" | "h1x24" | "h3x8"; "head": number; "top_n": number; };
@@ -109,7 +110,7 @@ export interface ApiOperations {
   replay: {method: "GET"; url: "/api/replay"; query: { "date"?: string; "speed"?: number; "start"?: number; "loop"?: number; "product"?: "near" | "h1x24" | "h3x8"; "head"?: number; "after_id"?: number; "expected_version"?: string; }; header: { "Last-Event-ID"?: string; }; ok: StreamMessage; error: Error};
   getReplayStatus: {method: "GET"; url: "/api/replay/status"; query: { "expected_version"?: string; }; ok: ReplayStatus; error: Error};
   createSession: {method: "POST"; url: "/api/sessions"; header: { "Idempotency-Key"?: string; }; body: EmptyInput; ok: Session; error: Error};
-  chat: {method: "POST"; url: "/api/chat"; query: { "expected_version"?: string; }; header: { "Idempotency-Key"?: string; }; body: ChatInput; ok: Chat; error: Error};
+  chat: {method: "POST"; url: "/api/chat"; query: { "expected_version"?: string; }; header: { "Idempotency-Key"?: string; "X-Session-Id"?: string; }; body: ChatInput; ok: Chat; error: Error};
   listMessages: {method: "GET"; url: "/api/sessions/{session_id}/messages"; path: { "session_id": string; }; query: { "offset"?: number; "limit"?: number; }; header: { "X-Session-Id": string; }; ok: History; error: Error};
   getTrace: {method: "GET"; url: "/api/traces/{trace_id}"; path: { "trace_id": string; }; header: { "X-Session-Id": string; }; ok: Trace; error: Error};
   findMeasures: {method: "GET"; url: "/api/measures"; query: { "query"?: string; "risk_level"?: "red" | "orange" | "yellow" | "blue"; "line_id"?: string; "top_k"?: number; "expected_version"?: string; }; ok: Measures; error: Error};

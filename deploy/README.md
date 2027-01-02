@@ -7,7 +7,7 @@
 从项目根目录按[快速开始](../README.md)安装。开发选用 Python 3.11、Node 22 和仓库锁文件。B 的模型训练另建环境。前端构建时只从 `results/metrics.json` 提取汇总信息。运行时由同一个 Uvicorn worker 提供 API、入口 HTML 和 assets。旧版 `backend.app` 独立运行。
 
 - 本机环境变量优先于仓库根目录 `.env`。参见 [.env.example](../.env.example)。`THUNDER_APP_ORIGINS` 只在需要跨域开发时填写，以逗号分隔具体来源。
-- 初次发布目录为 `artifacts/202606-v1`，可指定 `THUNDER_ARTIFACTS_DIR` 和其下的 `LIGHTNING_RELEASE`。只接受根目录内的版本。正式验收设置 `ALLOW_CSV_FALLBACK=false`。
+- 默认发布目录为 `artifacts/202606-v2`，可指定 `THUNDER_ARTIFACTS_DIR` 和其下的 `LIGHTNING_RELEASE`。只接受根目录内的版本。正式验收设置 `ALLOW_CSV_FALLBACK=false`。
 - 课程 CSV 在 `THUNDER_RAW_DATA_DIR`，默认为 `data/raw`。实况模式以 `THUNDER_AUDIT_DIR` 下的 `data_quality.json` 核对八个源文件，默认使用仓库的 `results`。该模式不能生成预测和正式报告。
 - `THUNDER_RESULTS_DIR` 默认为 `results`。服务写入其 `runtime` 子目录。会话默认使用 `runtime/agent_store.sqlite3`，本机可用 `AGENT_DB_PATH` 指向单独的持久化文件。避免多个进程共用运行目录。
 - 无数据时 `python -m server.release check` 以非零码退出。可以单独启动 API 查看 `/docs`、`/api/health` 和 `/api/meta`。健康状态会列出受影响的组件，缺少预测不会产生全零结果。大屏缺构建时先运行 `npm --prefix dashboard run build`。
@@ -29,16 +29,18 @@ Compose 使用 shell 环境。若使用文件，显式指定 `docker compose --e
 ## 2. 切换、绑定审计与回退
 
 1. 将 B 的完整版本放入只读发布根，确认有清单、实况事件分区、台账、预测和标签。每版唯一，不就地改写。检查程序核对产品日期、帧号、数组类型、形状、值域与文件指纹。缺标签的冷启动可保留可信预报，校验状态单独列出。
-2. 确认当前生效版本，记录回退目标。对新目录先绑定同版审计源，随后激活。绑定需要 `data_quality.json`、`metrics.json`、`experiments.json` 和 `split.json`，不满足时审计接口保持不可用。绑定记录含执行环境的路径，主机与容器间迁移要重新绑定。
+2. 确认当前生效版本，记录回退目标。对新目录先绑定同版审计源，随后激活。绑定需要 `data_quality.json`、`metrics.json`、`experiments.json` 和 `split.json`，不满足时审计接口保持不可用。绑定记录含源文件 SHA-256 摘要与项目内相对路径，容器只读挂载同份审计目录（`/app/audit`）时可直接核验摘要复用，跨主机独立目录迁移时重新执行 `bind-audit`。
 3. `activate` 只提交切换请求。服务后台复核后发布，失败保留在用版本。轮询 `status`，核对 `active`、`requested` 的指纹及 HTTP `/api/meta` 版本，再检查 `verification_ready` 和健康组件。没有正在运行的服务时，`check` 只验证磁盘上选定的版本。
-4. 回退时向 `activate --version` 传入上次确认可用的版号，重复上一步。重启优先恢复已生效的版本。已完成的幂等请求可重放旧结果，历史记录按原版查看。新写请求遇到 409 VERSION_CHANGED 时，刷新目录并重新确认条件和请求号。
+4. 回退时向 `activate --version` 传入上次确认可用的版号（如 `202606-v1`），重复上一步。重启优先恢复已生效的版本。已完成的幂等请求可重放旧结果，历史记录按原版查看。新写请求遇到 409 VERSION_CHANGED 时，刷新目录并重新确认条件和请求号。
 
 ```powershell
 python -m server.release status
-python -m server.release bind-audit --version 202606-v1 --source results
-python -m server.release activate --version 202606-v1
+python -m server.release bind-audit --version 202606-v2 --source results
+python -m server.release activate --version 202606-v2
 python -m server.release status
 python -m server.release check --require-predictions
+# 回退至历史确认版本示例：
+python -m server.release activate --version 202606-v1
 ```
 
 ## 3. 会话恢复与数据库迁移

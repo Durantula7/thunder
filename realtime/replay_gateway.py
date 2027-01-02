@@ -17,6 +17,8 @@ class ReplayProblem(BaseModel):
     request_id: str
     error: str
     code: str
+    retryable: bool | None = None
+    current_version: str | None = None
 
 
 class ReplayStatus(BaseModel):
@@ -30,9 +32,21 @@ class ReplayStatus(BaseModel):
     message: str
 
 
-def error(code, reason, status):
+def _request_id(request: Request) -> str:
+    return getattr(request.state, "request_id", None) or uuid4().hex
+
+
+def error(code, reason, status, request: Request | None = None, **extra):
+    if request is not None:
+        request.state.error_code = code
     return JSONResponse(
-        {"error": reason, "code": code, "request_id": uuid4().hex},
+        {
+            "error": reason,
+            "code": code,
+            "request_id": _request_id(request) if request is not None else uuid4().hex,
+            "retryable": status == 503,
+            **extra,
+        },
         status_code=status,
     )
 
@@ -46,7 +60,7 @@ class ReplayRoute(APIRoute):
             try:
                 return await handler(request)
             except RequestValidationError:
-                return error("INVALID_INPUT", "请检查日期、起始帧、倍速与恢复游标", 422)
+                return error("INVALID_INPUT", "请检查日期、起始帧、倍速与恢复游标", 422, request=request)
 
         return checked
 
@@ -54,6 +68,7 @@ class ReplayRoute(APIRoute):
 router = APIRouter(route_class=ReplayRoute, responses={
     409: {"model": ReplayProblem},
     422: {"model": ReplayProblem},
+    503: {"model": ReplayProblem},
 })
 HEADS = {"near": 2, "h1x24": 24, "h3x8": 8}
 
@@ -74,10 +89,20 @@ def version_of(request):
 
 @router.get("/api/replay/status", response_model=ReplayStatus, operation_id="getReplayStatus")
 async def replay_status(request: Request, expected_version: str = Query(None)):
-    if version_of(request) and expected_version and version_of(request)!=expected_version:
-        return error("VERSION_CHANGED","数据已切版，请刷新",409)
-    return dict(version=version_of(request) or "local-sse",request_id=uuid4().hex,source="sse",
-                ready=True, watermark=None,last_frame_id=None,delay_ms=None,message="历史帧回放")
+    version = version_of(request)
+    if version and expected_version and version != expected_version:
+        return error("VERSION_CHANGED", "数据已切版，请刷新", 409, request=request, current_version=version)
+    unavailable = version == "unavailable"
+    return dict(
+        version=version or "local-sse",
+        request_id=_request_id(request),
+        source="sse",
+        ready=not unavailable,
+        watermark=None,
+        last_frame_id=None,
+        delay_ms=None,
+        message="缺少可信数据，回放暂不可用" if unavailable else "历史帧回放",
+    )
 
 
 @router.get("/api/replay", operation_id="replay", response_class=StreamingResponse, responses={
@@ -91,12 +116,14 @@ async def replay(request: Request, date: str=Query("2026-06-15",pattern=r"^2026-
                  last_event_id: str=Header(None,alias="Last-Event-ID",pattern=r"^[0-9]{1,18}$")):
     version=version_of(request)
     if not 0<=head<HEADS.get(product,0):
-        return error("INVALID_INPUT","产品或预报时段不合法",422)
+        return error("INVALID_INPUT","产品或预报时段不合法",422,request=request)
     if version and expected_version and version!=expected_version:
-        return error("VERSION_CHANGED","数据已切版，请刷新",409)
+        return error("VERSION_CHANGED","数据已切版，请刷新",409,request=request,current_version=version)
+    if version=="unavailable":
+        return error("DATA_NOT_READY","缺少可信数据，回放暂不可用",503,request=request)
     after=after_id if after_id is not None else int(last_event_id or 0)
     if loop==0 and after>96-start:
-        return error("CURSOR_INVALID","回放游标越界",409)
+        return error("CURSOR_INVALID","回放游标越界",409,request=request)
     day=int(date[-2:])
     def now():
         return datetime.now(timezone.utc).isoformat()

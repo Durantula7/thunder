@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import re
+import shutil
 from collections import Counter, OrderedDict, defaultdict
 from contextlib import closing
 from datetime import date, datetime
@@ -169,17 +170,18 @@ class Atlas:
 
 class ObservationStore:
     def __init__(self, root: Path, runtime: Path, *, csv: bool, fixture: bool):
+        self._temp_dir = runtime / "duckdb" / uuid4().hex
+        self._days = OrderedDict()
+        self._lock = Lock()
+        self._partitions = {}
         self.db = duckdb.connect(
             ":memory:",
             config={
                 "threads": "2",
                 "memory_limit": "768MB",
-                "temp_directory": str(runtime / "duckdb" / uuid4().hex),
+                "temp_directory": str(self._temp_dir),
             },
         )
-        self._days = OrderedDict()
-        self._lock = Lock()
-        self._partitions = {}
         try:
             self._load(root, csv, fixture)
             self.atlas = Atlas(self.db, fixture)
@@ -319,7 +321,7 @@ class ObservationStore:
         if re.fullmatch(re.escape(EVENT_FILE) + r":[1-9][0-9]{0,9}", event_id):
             if self.missing_partitions:
                 raise DataNotReadyError("实况分区不完整，暂时无法按事件号检索。")
-            with closing(self.db.cursor()) as db:
+            with self._lock, closing(self.db.cursor()) as db:
                 hit = db.execute(
                     "SELECT day FROM events WHERE id=? AND in_grid=1", [int(event_id.split(":")[1])]
                 ).fetchone()
@@ -328,7 +330,7 @@ class ObservationStore:
         raise ResourceNotFoundError("未找到该入格事件。")
 
     def weather(self, start: datetime, end: datetime, cell_id: int):
-        with closing(self.db.cursor()) as db:
+        with self._lock, closing(self.db.cursor()) as db:
             fields = ",".join(f"{key}::DOUBLE" for key in WEATHER)
             rows = db.execute(
                 f"""SELECT "time"::TIMESTAMP,{fields} FROM weather_1h_2km
@@ -340,3 +342,4 @@ class ObservationStore:
     def close(self):
         self._days.clear()
         self.db.close()
+        shutil.rmtree(self._temp_dir, ignore_errors=True)

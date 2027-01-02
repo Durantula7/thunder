@@ -4163,6 +4163,16 @@
               }
             },
             "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayProblem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         }
       }
@@ -4305,6 +4315,16 @@
               }
             },
             "description": "Unprocessable Entity"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayProblem"
+                }
+              }
+            },
+            "description": "Service Unavailable"
           }
         }
       }
@@ -6981,6 +7001,28 @@
           "code": {
             "type": "string",
             "title": "Code"
+          },
+          "retryable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retryable"
+          },
+          "current_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Version"
           }
         },
         "type": "object",

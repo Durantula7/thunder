@@ -16,6 +16,20 @@ from . import settings
 log = logging.getLogger("uvicorn.error")
 HISTORY = ("createSession", "listMessages", "getTrace", "listReports", "getReport")
 REPLAY = ("replay", "getReplayStatus")
+_LIGHTWEIGHT_OPS = frozenset(
+    {
+        "getHealth",
+        "getMeta",
+        "getCapabilities",
+        "getAvailability",
+        "getLineFaults",
+        "findMeasures",
+        "getRegulation",
+        "getQuality",
+        "getMetrics",
+        "listExperiments",
+    }
+)
 
 
 def busy():
@@ -55,12 +69,14 @@ class BoundQueries:
         return self._store.report_for_key(self._session, key) if self._store and self._session else None
 
     def call(self, operation, **kwargs):
-        if not self._slots.acquire(blocking=False):
+        use_slot = operation not in _LIGHTWEIGHT_OPS
+        if use_slot and not self._slots.acquire(blocking=False):
             raise busy()
         try:
             data = self._queries.call(operation, **{**kwargs, "request_id": self._request_id})
         finally:
-            self._slots.release()
+            if use_slot:
+                self._slots.release()
         if operation == "getMeta":
             return dict(
                 data,

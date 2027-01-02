@@ -10,7 +10,7 @@ services:
       - "127.0.0.1:${APP_PORT:-8000}:8000"
     environment:
       THUNDER_ARTIFACTS_DIR: /app/artifacts
-      LIGHTNING_RELEASE: ${LIGHTNING_RELEASE:-202606-v1}
+      LIGHTNING_RELEASE: ${LIGHTNING_RELEASE:-202606-v2}
       THUNDER_RAW_DATA_DIR: /app/data/raw
       THUNDER_AUDIT_DIR: /app/audit
       THUNDER_RESULTS_DIR: /app/results
