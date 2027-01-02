@@ -41,10 +41,17 @@ class Context(Input):
         return self
 
 
+class SuggestionChip(Model):
+    label: str
+    message: str
+    attach_context: bool = False
+
+
 class ChatInput(Input):
     session_id: SessionId
     message: str = Field(min_length=1, max_length=4000)
     context: Context | None = None
+    board_hint: Context | None = None
     client_message_id: SessionId | None = None
 
 
@@ -250,6 +257,9 @@ class Chat(Envelope):
     status: Literal["answered", "need_input", "refused", "max_iterations", "tool_error"] | None = None
     session_id: str | None = None
     iterations: int | None = None
+    suggestions: list[SuggestionChip] | None = None
+    agents_invoked: list[str] | None = None
+    memories_used: list[str] | None = None
 
 
 class Evidence(Model):
@@ -454,18 +464,39 @@ class Session(Envelope):
     created_at: str
 
 
-class Turn(Model):
-    message_id: str
-    message: str
-    created_at: str
-    response: Chat
-
-
-class History(Envelope):
+class SessionSummary(Model):
     session_id: str
-    items: list[Turn]
+    title: str
+    preview_text: str
+    turn_count: int
+    report_count: int
+    latest_report_id: str | None = None
+    pinned: bool
+    context_version: str
+    created_at: str
+    updated_at: str
+
+
+class SessionPage(Envelope):
+    items: list[SessionSummary]
     total: int
     next_offset: int | None
+
+
+class SessionUpdate(Input):
+    title: str | None = Field(None, min_length=1, max_length=80)
+    pinned: bool | None = None
+
+    @model_validator(mode="after")
+    def require_any(self):
+        if self.title is None and self.pinned is None:
+            raise ValueError("请至少提供 title 或 pinned 之一。")
+        return self
+
+
+class DeletedSession(Envelope):
+    session_id: str
+    deleted: bool
 
 
 class TraceStep(Model):
@@ -479,6 +510,19 @@ class TraceStep(Model):
         "search_measures",
         "get_data_capabilities",
         "build_report",
+        "inspect_system_capabilities",
+        "lookup_line_profile",
+        "query_line_fault_history",
+        "lookup_measures_and_regulations",
+        "query_lightning_activity",
+        "query_corridor_weather",
+        "query_grid_forecast",
+        "assess_lines_risk",
+        "rank_all_lines",
+        "query_risk_trajectory",
+        "diagnose_forecast_verification",
+        "compile_warning_report",
+        "consult_peer_specialist",
     ]
     query_summary: str
     ok: bool
@@ -486,6 +530,53 @@ class TraceStep(Model):
     elapsed_ms: float
     sources: list[str]
     error: str | None
+
+
+class Turn(Model):
+    message_id: str
+    message: str
+    created_at: str
+    response: Chat
+    trace_steps: list[TraceStep] | None = None
+
+
+class History(Envelope):
+    session_id: str
+    items: list[Turn]
+    total: int
+    next_offset: int | None
+
+
+class MemoryItem(Model):
+    memory_id: str
+    kind: Literal["watchlist", "preference", "domain_note"]
+    topic_key: str
+    content: str
+    line_ids: list[str]
+    importance: int
+    updated_at: str
+
+
+class EpisodeItem(Model):
+    episode_id: str
+    session_id: str
+    turn_start: int
+    turn_end: int
+    data_version: str
+    time_anchor: str | None
+    line_ids: list[str]
+    summary_text: str
+    created_at: str
+
+
+class MemoryCenter(Envelope):
+    items: list[MemoryItem]
+    episodes: list[EpisodeItem]
+
+
+class DeletedMemory(Envelope):
+    memory_id: str
+    deleted: bool
 
 
 class Trace(Envelope):

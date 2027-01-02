@@ -278,15 +278,31 @@ def _stop(note: str, status="tool_error") -> dict:
 
 class LightningAgent:
     def __init__(self, planner="rule", *, max_iterations: int = 6):
+        self.limit = min(_MAX_ROUNDS, max(1, max_iterations))
+        self.multi_engine = None
         if isinstance(planner, str):
             if planner not in {"rule", "llm"}:
                 raise ValueError("PLANNER 仅支持 rule 或 llm。")
-            planner = RulePlanner() if planner == "rule" else LLMPlanner()
-        self.planner = planner
-        self.limit = min(_MAX_ROUNDS, max(1, max_iterations))
+            if planner == "llm":
+                from .multi.supervisor_graph import MultiAgentEngine
+
+                self.multi_engine = MultiAgentEngine(max_iterations=self.limit)
+                self.planner = self.multi_engine
+            else:
+                self.planner = RulePlanner()
+        else:
+            from .multi.supervisor_graph import MultiAgentEngine
+
+            if isinstance(planner, MultiAgentEngine):
+                self.multi_engine = planner
+            self.planner = planner
         self._model_slots = asyncio.Semaphore(2)
         self.groups = {r: _compile_group(r) for r in ("obs", "risk", "report")}
-        self.graph = self._compile()
+        self.graph = (
+            self.multi_engine.graph
+            if self.multi_engine is not None
+            else self._compile()
+        )
 
     def _compile(self):
         graph = StateGraph(Run)
@@ -564,7 +580,24 @@ class LightningAgent:
         trace_id: str,
         deadline: float,
         max_iterations: int = 6,
+        *,
+        recalled_memories: dict | None = None,
+        board_hint: dict | None = None,
+        emit=None,
     ) -> dict:
+        if self.multi_engine is not None:
+            return await self.multi_engine.chat(
+                q,
+                message,
+                context,
+                state,
+                trace_id,
+                deadline,
+                recalled_memories=recalled_memories,
+                board_hint=board_hint,
+                emit=emit,
+                max_iterations=min(self.limit, max_iterations),
+            )
         req = Request(
             q,
             trace_id,

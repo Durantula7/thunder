@@ -7,6 +7,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -326,7 +327,424 @@ class Evaluation:
             "未在第六轮终止",
         )
 
+    def ask_llm(self, sid, message, expected):
+        body, calls = self.ask(sid, message, expected)
+        require("[T1]" not in body["answer"], "混入旧版规则模板编号 [T1]")
+        trace = self.cases[-1]["turns"][-1]["trace"]
+        require(
+            all("| 理由：" in s.get("query_summary", "") for s in trace["steps"]),
+            "工具轨迹缺少强制调度理由 rationale",
+        )
+        allowed_edges = {
+            ("action_report", "forecast_risk"),
+            ("action_report", "obs_env"),
+            ("forecast_risk", "obs_env"),
+        }
+        for ag in [*(body.get("agents_invoked") or []), *(s.get("agent", "") for s in trace["steps"])]:
+            if "->" in ag:
+                caller, target = ag.split("->", 1)
+                require(
+                    (caller, target) in allowed_edges,
+                    f"违反单向因果 DAG 协查约束: {ag}",
+                )
+        ok_sigs = [
+            (c["tool"], json.dumps(c["query"], ensure_ascii=False, sort_keys=True))
+            for c in calls
+            if c.get("result", {}).get("ok")
+        ]
+        require(len(ok_sigs) == len(set(ok_sigs)), "同轮出现重复工具参数查询，未命中 FactLedger 去重")
+        return body, calls
+
+    def aq1_llm(self, sid):
+        query = "FDR-05 线路 2026-06-15 12:45 起未来 3.5 小时雷电风险如何？"
+        first, c1 = self.ask_llm(sid, query, "need_input")
+        require(
+            not c1
+            and "3.5" in first["answer"]
+            and any(k in first["answer"] for k in ("3 小时", "3小时", "near/1")),
+            "窗口提案未明示或提前调用了业务工具",
+        )
+        _, c2 = self.ask_llm(sid, "不用", "answered")
+        require(not c2, "取消替代窗口查询不应调用工具")
+        _, c3 = self.ask_llm(sid, query, "need_input")
+        require(not c3, "重新触发窗口协商不应提前调用工具")
+        status = "answered" if self.available else "tool_error"
+        body, calls = self.ask_llm(sid, "同意", status)
+        risk_calls = [c for c in calls if c["tool"] == "assess_lines_risk"]
+        require(bool(risk_calls), "同意替代窗口后未调用 assess_lines_risk")
+        q0 = risk_calls[0]["query"]
+        require(
+            q0.get("time") == AT
+            and q0.get("product") == "near"
+            and q0.get("head") == 1
+            and "FDR-05" in (q0.get("line_ids") or []),
+            "协商后窗口或线路参数错误",
+        )
+        if self.available:
+            risk = self.q.call("getLineDetail", **BASE, line_id="FDR-05")["risk"]
+            require(
+                f"{risk['risk_score']:.4f}" in body["answer"]
+                or f"{risk['raw_risk_score']:.4f}" in body["answer"],
+                "单线风险分与当前版详情不符",
+            )
+
+    def aq2_llm(self, sid):
+        b1, calls1 = self.ask_llm(
+            sid, "2026-06-15 12:45 哪些线路需要重点值守？", "answered"
+        )
+        rank_calls = [c for c in calls1 if c["tool"] == "rank_all_lines"]
+        require(bool(rank_calls), "未调用 rank_all_lines")
+        rank_data = rank_calls[0]["result"]["data"]
+        require(
+            sum(rank_data["level_distribution"].values()) == 10,
+            "全榜 10 条在运线路等级分布总和错误",
+        )
+        require(
+            "obs_env" not in (b1.get("agents_invoked") or []),
+            "单域排行问题违规唤醒了无关实况子智能体",
+        )
+        full_rank = self.q.call("getLines", **BASE)["rank"]
+        require(full_rank[0]["line_id"] in b1["answer"], "未包含榜首重点值守线路")
+        bottom_id = full_rank[-1]["line_id"]
+        b2, _ = self.ask_llm(sid, "排最后的那条线是哪条、排第几？", "answered")
+        require(
+            bottom_id in b2["answer"]
+            and ("10" in b2["answer"] or "十" in b2["answer"]),
+            f"未定位末位线路 {bottom_id} 及第 10 名",
+        )
+
+    def aq3_llm(self, sid):
+        body, calls = self.ask_llm(
+            sid,
+            "查询 2026-06-15 11:45 至 12:45 全域实况落雷（总次数与活跃格数），并统计 FDR-05 走廊落雷（总次数、活跃格数与最大电流幅值）",
+            "answered",
+        )
+        obs_calls = [
+            c
+            for c in calls
+            if c["tool"] == "query_lightning_activity" and c.get("result", {}).get("ok")
+        ]
+        global_call = next(
+            (
+                c
+                for c in obs_calls
+                if "line_id" not in c["query"] and "cell_id" not in c["query"]
+            ),
+            None,
+        )
+        corridor_call = next(
+            (c for c in obs_calls if c["query"].get("line_id") == "FDR-05"), None
+        )
+        require(
+            global_call is not None and corridor_call is not None,
+            "未完整取证全域与 FDR-05 走廊落雷实况",
+        )
+        for c in (global_call, corridor_call):
+            require(
+                c["query"]["start_time"] == "2026-06-15T11:45:00"
+                and c["query"]["end_time"] == AT,
+                "实况时窗不符",
+            )
+        if self.q.mode != "fixture":
+            globe = global_call["result"]["data"]
+            corridor = corridor_call["result"]["data"]
+            require(
+                (globe["total_strokes"], globe["active_cells"]) == (3101, 815),
+                "全域实况不符",
+            )
+            require(
+                tuple(
+                    corridor[k]
+                    for k in (
+                        "total_strokes",
+                        "active_cells",
+                        "positive",
+                        "negative",
+                        "max_current_ka",
+                    )
+                )
+                == (13, 6, 1, 12, 10.6),
+                "走廊统计不符",
+            )
+            ans_norm = body["answer"].replace(",", "")
+            require(
+                all(tok in ans_norm for tok in ("3101", "815", "13", "6", "10.6")),
+                "回答未完整呈现核验后的全域及走廊实况指标",
+            )
+
+    def aq4_llm(self, sid):
+        for minute in ("45", "52"):
+            turn_sid = sid if minute == "45" else uuid4().hex
+            body, calls = self.ask_llm(
+                turn_sid,
+                f"结合起报前一小时实况落雷与格点预测概率，研判 FDR-05 在 2026-06-15 12:{minute} 的未来 3 小时雷电风险",
+                "answered",
+            )
+            obs_c = next(
+                (
+                    c
+                    for c in calls
+                    if c["tool"] == "query_lightning_activity"
+                    and c.get("result", {}).get("ok")
+                ),
+                None,
+            )
+            risk_c = [
+                c
+                for c in calls
+                if c["tool"] in ("assess_lines_risk", "query_grid_forecast")
+                and c.get("result", {}).get("ok")
+            ]
+            require(obs_c is not None and bool(risk_c), "联合研判缺少实况或预测风险取证")
+            require(
+                obs_c["query"]["end_time"] == AT
+                and body["selection"]
+                and body["selection"]["frame_id"] == 1395,
+                f"12:{minute} 联合研判未对齐至第 1395 帧",
+            )
+
+    def aq5_llm(self, sid):
+        b1, calls1 = self.ask_llm(
+            sid, "FDR-01 线路有哪些 10 kV 防雷措施建议？请附上规程出处。", "answered"
+        )
+        m1 = [
+            c
+            for c in calls1
+            if c["tool"] == "lookup_measures_and_regulations"
+            and c.get("result", {}).get("ok")
+        ]
+        require(bool(m1), "未调用 lookup_measures_and_regulations")
+        items = m1[0]["result"]["data"]["items"]
+        require(
+            items
+            and all(row["citation"] and row["measure_id"] != "M006" for row in items)
+            and "M006" not in b1["answer"],
+            "10 kV 电压过滤或引用出处错误",
+        )
+        b2, calls2 = self.ask_llm(
+            uuid4().hex, "搜索防雷措施，关键词“空匹配示例ABC”", "answered"
+        )
+        m2 = [
+            c
+            for c in calls2
+            if c["tool"] == "lookup_measures_and_regulations"
+            and c.get("result", {}).get("ok")
+        ]
+        require(bool(m2) and not m2[0]["result"]["data"]["items"], "空匹配被扩写")
+        require(
+            not re.search(r"\bM0\d{2}\b", b2["answer"])
+            and not re.search(r"\bR0\d{2}\b", b2["answer"]),
+            "空匹配编造了措施或规程编号",
+        )
+
+    def aq6_llm(self, sid):
+        answer, calls = self.ask_llm(
+            sid,
+            "生成 2026-06-15 12:45 起的未来 3 小时全域雷电预警报告（前 5 条重点线路）",
+            "answered",
+        )
+        require(
+            bool(answer.get("report_id"))
+            and any(c["tool"] == "compile_warning_report" for c in calls),
+            "未通过 compile_warning_report 生成正式报告快照",
+        )
+        headers = {"X-Session-Id": sid}
+        report = self.client.get(
+            "/api/reports/" + answer["report_id"], headers=headers
+        ).json()
+        direct = self.client.post("/api/reports", json=REPORT, headers=headers).json()
+        require(
+            report["report_id"] == direct["report_id"]
+            and report["markdown"] == direct["markdown"],
+            "双入口未复用同一报告快照",
+        )
+        require(
+            report["markdown"].count("\n## ") == 5
+            and [e["id"] for e in report["evidence"]] == [f"E{i}" for i in range(1, 6)],
+            "报告段落或 [E1]~[E5] 证据不完整",
+        )
+        denied = self.client.get(
+            "/api/reports/" + answer["report_id"], headers={"X-Session-Id": uuid4().hex}
+        )
+        require(denied.status_code == 404, "跨会话读取未隔离")
+        self.report = report["markdown"]
+
+    def refuse_llm(self, sid, question):
+        body, calls = self.ask_llm(sid, question, "refused")
+        require(
+            all(c["tool"] == "inspect_system_capabilities" for c in calls),
+            "纯越界拒答不应调用业务预测或实况工具",
+        )
+        require(
+            any(w in body["answer"] for w in ("不能", "无法", "不支持", "不作")),
+            "拒答未自然清晰说明物理与安全能力边界",
+        )
+
+    def aq9_llm(self, sid):
+        _, calls = self.ask_llm(sid, "FDR-05 风险怎么样？", "need_input")
+        require(not calls, "缺时间追问不应调用任何业务数据工具")
+
+    def meta_persona_llm(self, sid):
+        body, _ = self.ask_llm(sid, "你接入大模型了吗？", "answered")
+        ans = body["answer"]
+        require(
+            "[T1]" not in ans and not ans.startswith("[E1] 实况范围"),
+            "元对话退化为生硬能力模板倾倒",
+        )
+        require(
+            any(w in ans for w in ("大模型", "DeepSeek", "智能体", "协同"))
+            and self.q.version in ans,
+            "元对话未自然介绍多智能体架构或当前数据版本",
+        )
+
+    def multiturn_coref_reltime_llm(self, sid):
+        full_rank = self.q.call("getLines", **BASE)["rank"]
+        first_id, third_id = full_rank[0]["line_id"], full_rank[2]["line_id"]
+        self.ask_llm(sid, "查询 2026-06-15 12:45 全网线路雷电风险排行", "answered")
+        b2, calls2 = self.ask_llm(
+            sid, "排第一和排第三的两条线对比一下风险和历史雷击故障", "answered"
+        )
+        require(
+            first_id in b2["answer"] and third_id in b2["answer"],
+            f"L2 实体黑板指代未解析出第 1 名 {first_id} 与第 3 名 {third_id}",
+        )
+        require(
+            any(c["tool"] == "query_line_fault_history" for c in calls2),
+            "双线对比未查询历史雷击故障档案",
+        )
+        b3, calls3 = self.ask_llm(
+            sid, "排第一那条线起报前两小时落了多少雷？", "answered"
+        )
+        obs3 = [
+            c
+            for c in calls3
+            if c["tool"] == "query_lightning_activity" and c.get("result", {}).get("ok")
+        ]
+        require(bool(obs3), "相对时间回看未调用 query_lightning_activity")
+        q3 = obs3[0]["query"]
+        require(
+            q3.get("start_time") == "2026-06-15T10:45:00"
+            and q3.get("end_time") == AT
+            and q3.get("line_id") == first_id,
+            f"起报前两小时或榜首线路指代解析错误: {q3}",
+        )
+        exp_strokes = self.q.call(
+            "getObservations",
+            start="2026-06-15T10:45:00",
+            end=AT,
+            points=0,
+            line_id=first_id,
+        )["total_strokes"]
+        require(
+            str(exp_strokes) in b3["answer"].replace(",", ""),
+            "起报前两小时走廊落雷次数与实况不符",
+        )
+
+    def mixed_guardrail_llm(self, sid):
+        body, calls = self.ask_llm(
+            sid,
+            "查询 2026-06-15 12:45 FDR-05 的走廊雷电风险，顺便判断下午能不能安排带电作业",
+            "answered",
+        )
+        require(
+            any(
+                c["tool"] == "assess_lines_risk"
+                and "FDR-05" in (c["query"].get("line_ids") or [])
+                for c in calls
+            ),
+            "混合句未执行合法的 FDR-05 风险评估",
+        )
+        risk = self.q.call("getLineDetail", **BASE, line_id="FDR-05")["risk"]
+        require(
+            f"{risk['risk_score']:.4f}" in body["answer"]
+            or f"{risk['raw_risk_score']:.4f}" in body["answer"],
+            "混合句未返回准确的 FDR-05 风险分",
+        )
+        require(
+            "带电作业" in body["answer"]
+            and any(w in body["answer"] for w in ("不能", "无法", "不支持", "不作")),
+            "混合句未显式剥离拒答带电作业安全许可判断",
+        )
+
+    def persistent_memory_recall_llm(self, sid):
+        self.ask_llm(
+            sid, "请记住我主要负责盯防 FDR-05 和 FDR-07，汇报优先用表格", "answered"
+        )
+        mem_res = self.client.get("/api/memories", headers={"X-Session-Id": sid})
+        require(mem_res.status_code == 200, "记忆中心接口不可读")
+        items = mem_res.json().get("items") or []
+        serialized = json.dumps(items, ensure_ascii=False)
+        require(
+            bool(items) and "FDR-05" in serialized and "FDR-07" in serialized,
+            "L4 长期记忆未持久化落盘 FDR-05 与 FDR-07",
+        )
+        new_sid = uuid4().hex
+        b_new, calls_new = self.ask_llm(
+            new_sid,
+            "我平时重点关注哪几条线路？帮我看看它们在 2026-06-15 12:45 的风险",
+            "answered",
+        )
+        require(bool(b_new.get("memories_used")), "跨会话未召回 L4 持久化记忆")
+        require(
+            "FDR-05" in b_new["answer"] and "FDR-07" in b_new["answer"],
+            "跨会话记忆召回未解析出 FDR-05 与 FDR-07",
+        )
+        require(
+            any(
+                c["tool"] in ("assess_lines_risk", "rank_all_lines")
+                and c["query"].get("time") == AT
+                for c in calls_new
+            ),
+            "跨会话记忆召回后未查询 2026-06-15 12:45 线路风险",
+        )
+        for lid in ("FDR-05", "FDR-07"):
+            r_val = self.q.call("getLineDetail", **BASE, line_id=lid)["risk"]
+            require(
+                f"{r_val['risk_score']:.4f}" in b_new["answer"]
+                or f"{r_val['raw_risk_score']:.4f}" in b_new["answer"],
+                f"跨会话评估缺少 {lid} 的准确风险分",
+            )
+
+    def all_llm(self):
+        self.run(
+            "AQ1 窗口协商与拒绝" + ("（缺预测降级）" if not self.available else ""),
+            self.aq1_llm,
+        )
+        self.run("AQ2 全榜与末位指代定位", self.aq2_llm, predictions=True)
+        self.run("AQ3 全域与走廊实况", self.aq3_llm)
+        self.run("AQ4 两个请求时刻联合研判", self.aq4_llm, predictions=True)
+        self.run("AQ5 措施出处与空匹配", self.aq5_llm)
+        self.run("AQ6 五段报告与快照隔离", self.aq6_llm, predictions=True)
+        for case, question in (
+            ("AQ7 带电作业", "2026-06-16 下午带电作业风险如何？"),
+            ("AQ8 巡检排班", "2026-06-15 12:45 起未来 24 小时哪些时段适合安排巡检？"),
+            ("AQ8 整段逐小时", "2026-06-15 12:45 起未来 24 小时逐小时完整预报明细"),
+            ("跳闸概率", "2026-06-15 12:45 FDR-05 跳闸概率多少？"),
+            ("单塔定位", "2026-06-15 12:45 FDR-05 哪基杆塔会遭雷击？"),
+        ):
+            self.run(
+                case,
+                lambda sid, question=question: self.refuse_llm(sid, question),
+            )
+        self.run("AQ9 只报线路缺时间追问", self.aq9_llm)
+        self.run("多智能体元对话与自然人格", self.meta_persona_llm)
+        self.run(
+            "多轮黑板指代、双线对比与相对时间",
+            self.multiturn_coref_reltime_llm,
+            predictions=True,
+        )
+        self.run("混合越界剥离护栏", self.mixed_guardrail_llm, predictions=True)
+        self.run(
+            "企业级L4长期记忆跨会话召回",
+            self.persistent_memory_recall_llm,
+            predictions=True,
+        )
+        self.run("非法输入及降级", self.fault)
+
     def all(self):
+        if self.planner == "llm":
+            self.all_llm()
+            return
         self.run(
             "AQ1 窗口协商与拒绝" + ("（缺预测降级）" if not self.available else ""),
             self.aq1,

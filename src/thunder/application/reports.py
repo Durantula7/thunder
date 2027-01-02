@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime, timezone
 from uuid import uuid4
 
@@ -47,36 +48,55 @@ def report_key(draft: dict) -> tuple:
     )
 
 
-def _body(
-    meta: dict,
-    obs: dict,
-    grid: dict,
-    lines: dict,
-    groups: dict,
-    evidence: list[dict],
-    n: int,
-) -> str:
+REPORT_SECTIONS: tuple[tuple[str, str | None], ...] = (
+    ("概况", "## 二、风险研判"),
+    ("风险研判", "## 三、重点线路"),
+    ("重点线路", "## 四、措施建议"),
+    ("措施建议", "## 五、说明"),
+    ("说明与溯源", None),
+)
+
+
+def _section_1_overview(meta: dict) -> str:
+    return (
+        "\n".join(
+            [
+                "# 雷电风险预警报告",
+                "",
+                "## 一、概况",
+                "",
+                (
+                    f"起报 {meta['frame_time']}，有效时段 [{meta['valid_start']}, {meta['valid_end']})。"
+                    f"数据版 {meta['version']}，模型版 {meta['model_version']}，产品 {meta['product']}，预报头 {meta['head']}。"
+                    f"全域 65×71 格，使用校准后未平滑概率，校准方式 {meta['calibration']}，"
+                    f"本头模型告警阈值 {meta['threshold']:g}。[E1]"
+                ),
+            ]
+        )
+        + "\n\n"
+    )
+
+
+def _section_2_assessment(meta: dict, obs: dict, grid: dict, lines: dict) -> str:
     window = previous_hour(meta)
-    text = [
-        "# 雷电风险预警报告",
-        "",
-        "## 一、概况",
-        "",
-        (
-            f"起报 {meta['frame_time']}，有效时段 [{meta['valid_start']}, {meta['valid_end']})。"
-            f"数据版 {meta['version']}，模型版 {meta['model_version']}，产品 {meta['product']}，预报头 {meta['head']}。"
-            f"全域 65×71 格，使用校准后未平滑概率，校准方式 {meta['calibration']}，"
-            f"本头模型告警阈值 {meta['threshold']:g}。[E1]"
-        ),
-        "",
-        "## 二、风险研判",
-        "",
-        observation_text(obs, window) + " [E2]",
-        "",
-        grid_text(grid, {}) + " [E3]",
-        "",
-        f"全线路等级分布为 {distribution_text(lines['level_distribution'])}。[E4]",
-        "",
+    return (
+        "\n".join(
+            [
+                "## 二、风险研判",
+                "",
+                observation_text(obs, window) + " [E2]",
+                "",
+                grid_text(grid, {}) + " [E3]",
+                "",
+                f"全线路等级分布为 {distribution_text(lines['level_distribution'])}。[E4]",
+            ]
+        )
+        + "\n\n"
+    )
+
+
+def _section_3_key_lines(lines: dict, n: int) -> str:
+    rows = [
         "## 三、重点线路",
         "",
         (
@@ -88,43 +108,107 @@ def _body(
         "|---:|---|---:|---|---:|---:|---:|---:|",
     ]
     for i, r in enumerate(lines["rank"][:n], 1):
-        text.append(
+        rows.append(
             f"| {i} | {r['line_id']} | {r['risk_score']:.4f} | {LEVELS[r['risk_level']]} | "
             f"{r['exposed_towers']} / {r['tower_count']} | {r['tower_prob_mean']:.6f} | "
             f"{r['voltage_factor']:g} | {r['history_factor']:g} |"
         )
-    text.extend(["", "## 四、措施建议", ""])
+    return "\n".join(rows) + "\n\n"
+
+
+def _section_4_measures(groups: dict) -> str:
+    rows = ["## 四、措施建议", ""]
     for level, items in groups.items():
-        text.extend([f"**{LEVELS[level]}色** [E5]", ""])
-        text.extend(
+        rows.extend([f"**{LEVELS[level]}色** [E5]", ""])
+        rows.extend(
             ["- " + measure_text(item) for item in items]
             if items
             else ["当前无该等级线路。"]
         )
-        text.append("")
-    text.extend(
-        [
-            "## 五、说明",
-            "",
-            NOTICE,
-            (
-                "风险分用于线路走廊排序，不代表跳闸概率。历史系数取静态台账。"
-                "措施按本项目等级映射检索，规程索引用于核对原出处，不能据此安排作业。"
-            ),
-            "本头缺少校验标签，暂不可校验。[E1]"
-            if not meta["has_labels"]
-            else "校验结果不参与起报研判。[E1]",
-            "",
-            "证据与来源",
-            "",
-        ]
-    )
+        rows.append("")
+    return "\n".join(rows) + "\n"
+
+
+def _section_5_footer(meta: dict, evidence: list[dict]) -> str:
+    rows = [
+        "## 五、说明",
+        "",
+        NOTICE,
+        (
+            "风险分用于线路走廊排序，不代表跳闸概率。历史系数取静态台账。"
+            "措施按本项目等级映射检索，规程索引用于核对原出处，不能据此安排作业。"
+        ),
+        "本头缺少校验标签，暂不可校验。[E1]"
+        if not meta["has_labels"]
+        else "校验结果不参与起报研判。[E1]",
+        "",
+        "证据与来源",
+        "",
+    ]
     for e in evidence:
-        text.append(f"- [{e['id']}] {e['tool']}，{e['source']}，{e['query_summary']}")
-    return "\n".join(text) + "\n"
+        rows.append(f"- [{e['id']}] {e['tool']}，{e['source']}，{e['query_summary']}")
+    return "\n".join(rows) + "\n"
 
 
-def prepare_report(q, params: dict, trace_id: str, call_id: str) -> tuple[dict, dict]:
+def split_report_sections(markdown: str) -> list[tuple[str, str]]:
+    chunks: list[tuple[str, str]] = []
+    cursor = 0
+    for title, next_heading in REPORT_SECTIONS:
+        if next_heading is None:
+            chunks.append((title, markdown[cursor:]))
+        else:
+            idx = markdown.find(next_heading, cursor)
+            if idx == -1:
+                chunks.append((title, markdown[cursor:]))
+                cursor = len(markdown)
+            else:
+                chunks.append((title, markdown[cursor:idx]))
+                cursor = idx
+    return chunks
+
+
+def _progress_meta(meta: dict, top_n: int) -> dict:
+    return {
+        "version": meta["version"],
+        "model_version": meta["model_version"],
+        "frame_id": meta["frame_id"],
+        "frame_time": meta["frame_time"],
+        "valid_start": meta.get("valid_start"),
+        "valid_end": meta.get("valid_end"),
+        "product": meta["product"],
+        "head": meta["head"],
+        "top_n": top_n,
+    }
+
+
+def _body(
+    meta: dict,
+    obs: dict,
+    grid: dict,
+    lines: dict,
+    groups: dict,
+    evidence: list[dict],
+    n: int,
+) -> str:
+    return (
+        _section_1_overview(meta)
+        + _section_2_assessment(meta, obs, grid, lines)
+        + _section_3_key_lines(lines, n)
+        + _section_4_measures(groups)
+        + _section_5_footer(meta, evidence)
+    )
+
+
+def prepare_report(
+    q,
+    params: dict,
+    trace_id: str,
+    call_id: str,
+    *,
+    on_progress: Callable[[dict], None] | None = None,
+    on_chunk: Callable[[dict], None] | None = None,
+) -> tuple[dict, dict]:
+    cb = on_progress or on_chunk
     params = params.copy()
     n = params.pop("top_n")
     win = forecast_window(**params)
@@ -162,6 +246,19 @@ def prepare_report(q, params: dict, trace_id: str, call_id: str) -> tuple[dict, 
             require(
                 report_key(restored) == report_key(meta), "历史报告与本次请求不一致。"
             )
+            if cb is not None:
+                sections = split_report_sections(restored["markdown"])
+                total = len(sections)
+                for idx, (sec_name, delta) in enumerate(sections, 1):
+                    evt = {
+                        "section": sec_name,
+                        "index": idx,
+                        "total": total,
+                        "delta": delta,
+                    }
+                    if idx == 1:
+                        evt["meta"] = _progress_meta({**win, **restored}, n)
+                    cb(evt)
             return restored, {"reused_trace_id": restored["trace_id"]}
 
     # The immutable body uses aligned times. Original user inputs belong to the current turn's trace.
@@ -183,6 +280,17 @@ def prepare_report(q, params: dict, trace_id: str, call_id: str) -> tuple[dict, 
         meta["threshold"] == product["thresholds"][slot["head"]],
         "报告预测阈值与同头清单不一致。",
     )
+    section_1 = _section_1_overview(meta)
+    if cb is not None:
+        cb(
+            {
+                "section": "概况",
+                "index": 1,
+                "total": 5,
+                "delta": section_1,
+                "meta": _progress_meta(meta, n),
+            }
+        )
 
     obs = checked(
         q, "getObservations", start=hour["start_time"], end=hour["end_time"], points=0
@@ -197,6 +305,10 @@ def prepare_report(q, params: dict, trace_id: str, call_id: str) -> tuple[dict, 
         "缺少同版全域格点证据。",
     )
     check_ranking(lines)
+    section_2 = _section_2_assessment(meta, obs, grid, lines)
+    if cb is not None:
+        cb({"section": "风险研判", "index": 2, "total": 5, "delta": section_2})
+
     for risk in lines["rank"][:n]:
         if not {"voltage_factor", "history_factor"} <= risk.keys():
             detail = checked(q, "getLineDetail", **params, line_id=risk["line_id"])
@@ -208,6 +320,10 @@ def prepare_report(q, params: dict, trace_id: str, call_id: str) -> tuple[dict, 
                 voltage_factor=detail["voltage_factor"],
                 history_factor=detail["history_factor"],
             )
+    section_3 = _section_3_key_lines(lines, n)
+    if cb is not None:
+        cb({"section": "重点线路", "index": 3, "total": 5, "delta": section_3})
+
     groups = {}
     for level in ("red", "orange", "yellow"):
         rows = []
@@ -219,6 +335,10 @@ def prepare_report(q, params: dict, trace_id: str, call_id: str) -> tuple[dict, 
                 f"{LEVELS[level]}色等级缺少适用措施或出处，暂不生成报告。",
             )
         groups[level] = rows
+    section_4 = _section_4_measures(groups)
+    if cb is not None:
+        cb({"section": "措施建议", "index": 4, "total": 5, "delta": section_4})
+
     evidence = []
     facts = {}
 
@@ -276,11 +396,14 @@ def prepare_report(q, params: dict, trace_id: str, call_id: str) -> tuple[dict, 
     evidence[-1].update(
         regulation_refs(q, (row for items in groups.values() for row in items))
     )
-    body = _body(meta, obs, grid, lines, groups, evidence, n)
+    section_5 = _section_5_footer(meta, evidence)
+    body = section_1 + section_2 + section_3 + section_4 + section_5
     require(
         len(evidence) == 5 and all(f"[{e['id']}]" in body for e in evidence),
         "报告证据引用不完整。",
     )
+    if cb is not None:
+        cb({"section": "说明与溯源", "index": 5, "total": 5, "delta": section_5})
     draft = {
         k: meta[k]
         for k in (

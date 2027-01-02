@@ -14,7 +14,18 @@ from thunder.storage.sqlite import AgentStore
 from . import settings
 
 log = logging.getLogger("uvicorn.error")
-HISTORY = ("createSession", "listMessages", "getTrace", "listReports", "getReport")
+HISTORY = (
+    "createSession",
+    "listSessions",
+    "updateSession",
+    "deleteSession",
+    "listMessages",
+    "getTrace",
+    "listReports",
+    "getReport",
+    "listMemories",
+    "deleteMemory",
+)
 REPLAY = ("replay", "getReplayStatus")
 _LIGHTWEIGHT_OPS = frozenset(
     {
@@ -60,9 +71,9 @@ class BoundQueries:
         if self._store:
             self.features.extend(HISTORY)
             if self.planner != "unavailable":
-                self.features.append("chat")
+                self.features.extend(("chat", "chatStream"))
             if state.reporter and "getForecast" in self.features:
-                self.features.append("createReport")
+                self.features.extend(("createReport", "createReportStream"))
         self.features = sorted(set(self.features))
 
     def report_for_key(self, key):
