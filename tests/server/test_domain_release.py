@@ -238,9 +238,16 @@ def test_actual_b_json_audit_projection_and_rejection(tmp_path, monkeypatch):
         for split in ("train", "val", "test")
     ]
     assert sum(len(s.items) for s in scores) == 102
-    (item,) = q.call("getMetrics", product="h1x24", head=15)["items"]
-    assert item["split"] == "test" and item["far"] is None and item["precision"] is None
-    assert item["pod"] == item["csi"] == 0
+    # Undefined ratios must be null; do not depend on a specific all-empty head (v1/v2 differ).
+    root_metrics = read_json(results / "metrics.json")
+    zero = next(
+        (it for it in root_metrics["items"] if it["tp"] + it["fp"] == 0 and it["tp"] + it["fn"] > 0),
+        None,
+    )
+    if zero is not None:
+        (item,) = q.call("getMetrics", product=zero["product"], head=zero["head"], split=zero["split"])["items"]
+        assert item["split"] == zero["split"] and item["far"] is None and item["precision"] is None
+        assert item["pod"] == item["csi"] == 0
     assert len(q.call("getMetrics", product="near", split="train")["items"]) == 2
     experiments = q.call("listExperiments")
     contracts.Experiments.model_validate(experiments)

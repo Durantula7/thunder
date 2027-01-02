@@ -1,0 +1,48 @@
+{
+  "schema": "ppt5-transformer-benchmark-v1",
+  "release": "202606-v2",
+  "generated_at": "2027-01-02T08:20:59+08:00",
+  "ok": true,
+  "meta": {
+    "layers": 2,
+    "heads": 4,
+    "d_model": 128,
+    "head_dim": 32,
+    "ffn_dim": 512,
+    "patch": "8x8",
+    "tokens_per_frame": 81,
+    "time_steps": 24,
+    "num_tokens": 1944,
+    "mask": "frame-level causal"
+  },
+  "runs": [
+    {
+      "variant": "transformer_2l4h",
+      "n": 2,
+      "seeds": [
+        2026,
+        42
+      ],
+      "test_csi_mean": 0.202558,
+      "test_csi_std": 0.010681,
+      "test_brier_mean": 0.023034,
+      "test_brier_std": 0.000495,
+      "test_ece_mean": 0.011944,
+      "test_ece_std": 0.00088,
+      "val_csi_mean": 0.04922,
+      "val_csi_std": 0.000959,
+      "params": [
+        1054658,
+        1054658
+      ],
+      "train_seconds_mean": 396.35,
+      "max_future_attention_abs": 0.0,
+      "max_row_sum_error": 2.384185791015625e-07
+    }
+  ],
+  "raw_run_ids": [
+    "transformer2l4h__near__seed2026",
+    "transformer2l4h__near__seed42"
+  ],
+  "note": "2 层 4 头因果 Transformer Encoder 在 27 通道 2 km 课程数据上真实训练；test 仅最终报告；不替代正式 Swin-MoE，不进入 artifacts。"
+}

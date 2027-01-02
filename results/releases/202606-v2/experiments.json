@@ -1,6 +1,6 @@
 {
   "schema": "b-experiments-v1",
-  "generated_at": "2027-01-01T23:41:35+08:00",
+  "generated_at": "2027-01-02T08:20:56+08:00",
   "version": "202606-v2",
   "note": "完整 swin_m + 27 通道、GPU 训练的 16 个 run：三产品 baseline ×2 种子 + near 5 个结构与损失单变量对照 ×2 种子。频率/强度辅助头与 Transformer 基准见 ppt5_report.md / transformer_benchmark.json。",
   "items": [

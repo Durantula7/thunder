@@ -1,172 +1,86 @@
 {
   "near": {
-    "run_id": "near__baseline__seed42",
-    "model_version": "near-baseline-seed42-compact_cpu",
+    "run_id": "swin_m__near__baseline__seed42",
+    "model_version": "near-baseline-seed42-swin_m",
     "variant": "baseline",
     "seed": 42,
-    "raw_probs_path": "C:\\school\\lightening\\thunder\\data\\processed\\runs\\near__baseline__seed42\\raw_probs.npy",
-    "run_dir": "C:\\school\\lightening\\thunder\\data\\processed\\runs\\near__baseline__seed42",
+    "raw_probs_path": "C:\\school\\lightening\\thunder\\data\\processed\\swin_m_runs\\swin_m__near__baseline__seed42\\raw_probs.npy",
+    "run_dir": "C:\\school\\lightening\\thunder\\data\\processed\\swin_m_runs\\swin_m__near__baseline__seed42",
     "thresholds": [
-      0.045365,
-      0.049916
+      0.037313,
+      0.064782
     ],
     "calibration_methods": [
       "isotonic",
       "isotonic"
     ],
-    "parameter_count": 423974,
+    "parameter_count": 71545776,
     "model_config": {
-      "name": "compact_cpu",
-      "in_channels": 24,
+      "name": "swin_m",
+      "in_channels": 27,
       "time_steps": 24,
-      "pad_to": 72,
-      "stem_stride": 4,
+      "pad_to": 96,
       "stem_channels": 16,
-      "embed_dim": 48,
+      "stem_stride": 2,
+      "embed_dim": 96,
       "depths": [
         2,
+        2,
+        18,
         2
       ],
-      "windows": [
-        6,
-        3
-      ],
       "num_heads": [
-        4,
-        4
+        3,
+        6,
+        12,
+        24
       ],
-      "mlp_ratio": 2.0,
+      "windows": [
+        8,
+        8,
+        6,
+        6
+      ],
+      "mlp_ratio": 4.0,
+      "dropout": 0.1,
+      "drop_path": 0.1,
       "use_moe": true,
       "num_experts": 4,
       "moe_top_k": 2,
       "moe_alpha": 0.01,
       "moe_blocks": [
+        [],
+        [],
         [
-          1
+          16,
+          17
         ],
         [
           1
         ]
       ],
-      "dropout": 0.0,
-      "decoder_channels": 48,
-      "use_cosine_attention": true
-    }
-  },
-  "h1x24": {
-    "run_id": "h1x24__baseline__seed42",
-    "model_version": "h1x24-baseline-seed42-compact_cpu",
-    "variant": "baseline",
-    "seed": 42,
-    "raw_probs_path": "C:\\school\\lightening\\thunder\\data\\processed\\runs\\h1x24__baseline__seed42\\raw_probs.npy",
-    "run_dir": "C:\\school\\lightening\\thunder\\data\\processed\\runs\\h1x24__baseline__seed42",
-    "thresholds": [
-      0.022419,
-      0.024756,
-      0.026316,
-      0.020611,
-      0.019177,
-      0.016427,
-      0.012222,
-      0.010375,
-      0.009896,
-      0.009585,
-      0.009081,
-      0.008593,
-      0.008278,
-      0.009333,
-      0.008119,
-      0.008288,
-      0.007727,
-      0.00876,
-      0.008025,
-      0.008181,
-      0.009289,
-      0.010198,
-      0.011799,
-      0.01336
-    ],
-    "calibration_methods": [
-      "isotonic",
-      "isotonic",
-      "isotonic",
-      "isotonic",
-      "isotonic",
-      "isotonic",
-      "isotonic",
-      "isotonic",
-      "isotonic",
-      "isotonic",
-      "isotonic",
-      "isotonic",
-      "isotonic",
-      "isotonic",
-      "isotonic",
-      "isotonic",
-      "isotonic",
-      "isotonic",
-      "isotonic",
-      "isotonic",
-      "isotonic",
-      "isotonic",
-      "isotonic",
-      "isotonic"
-    ],
-    "parameter_count": 424524,
-    "model_config": {
-      "name": "compact_cpu",
-      "in_channels": 24,
-      "time_steps": 24,
-      "pad_to": 72,
-      "stem_stride": 4,
-      "stem_channels": 16,
-      "embed_dim": 48,
-      "depths": [
-        2,
-        2
-      ],
-      "windows": [
-        6,
-        3
-      ],
-      "num_heads": [
-        4,
-        4
-      ],
-      "mlp_ratio": 2.0,
-      "use_moe": true,
-      "num_experts": 4,
-      "moe_top_k": 2,
-      "moe_alpha": 0.01,
-      "moe_blocks": [
-        [
-          1
-        ],
-        [
-          1
-        ]
-      ],
-      "dropout": 0.0,
-      "decoder_channels": 48,
-      "use_cosine_attention": true
+      "decoder_dim": 128,
+      "use_window_pool": true,
+      "grad_checkpoint": false,
+      "aux_task": null
     }
   },
   "h3x8": {
-    "run_id": "h3x8__baseline__seed42",
-    "model_version": "h3x8-baseline-seed42-compact_cpu",
+    "run_id": "swin_m__h3x8__baseline__seed42",
+    "model_version": "h3x8-baseline-seed42-swin_m",
     "variant": "baseline",
     "seed": 42,
-    "raw_probs_path": "C:\\school\\lightening\\thunder\\data\\processed\\runs\\h3x8__baseline__seed42\\raw_probs.npy",
-    "run_dir": "C:\\school\\lightening\\thunder\\data\\processed\\runs\\h3x8__baseline__seed42",
+    "raw_probs_path": "C:\\school\\lightening\\thunder\\data\\processed\\swin_m_runs\\swin_m__h3x8__baseline__seed42\\raw_probs.npy",
+    "run_dir": "C:\\school\\lightening\\thunder\\data\\processed\\swin_m_runs\\swin_m__h3x8__baseline__seed42",
     "thresholds": [
-      0.05203,
-      0.046448,
-      0.033954,
-      0.027823,
-      0.030047,
-      0.028795,
-      0.028326,
-      0.031976
+      0.049575,
+      0.04221,
+      0.031787,
+      0.031484,
+      0.031509,
+      0.036304,
+      0.033961,
+      0.037496
     ],
     "calibration_methods": [
       "isotonic",
@@ -178,43 +92,165 @@
       "isotonic",
       "isotonic"
     ],
-    "parameter_count": 424124,
+    "parameter_count": 71546166,
     "model_config": {
-      "name": "compact_cpu",
-      "in_channels": 24,
+      "name": "swin_m",
+      "in_channels": 27,
       "time_steps": 24,
-      "pad_to": 72,
-      "stem_stride": 4,
+      "pad_to": 96,
       "stem_channels": 16,
-      "embed_dim": 48,
+      "stem_stride": 2,
+      "embed_dim": 96,
       "depths": [
         2,
+        2,
+        18,
         2
       ],
-      "windows": [
-        6,
-        3
-      ],
       "num_heads": [
-        4,
-        4
+        3,
+        6,
+        12,
+        24
       ],
-      "mlp_ratio": 2.0,
+      "windows": [
+        8,
+        8,
+        6,
+        6
+      ],
+      "mlp_ratio": 4.0,
+      "dropout": 0.1,
+      "drop_path": 0.1,
       "use_moe": true,
       "num_experts": 4,
       "moe_top_k": 2,
       "moe_alpha": 0.01,
       "moe_blocks": [
+        [],
+        [],
         [
-          1
+          16,
+          17
         ],
         [
           1
         ]
       ],
-      "dropout": 0.0,
-      "decoder_channels": 48,
-      "use_cosine_attention": true
+      "decoder_dim": 128,
+      "use_window_pool": true,
+      "grad_checkpoint": false,
+      "aux_task": null
+    }
+  },
+  "h1x24": {
+    "run_id": "swin_m__h1x24__baseline__seed42",
+    "model_version": "h1x24-baseline-seed42-swin_m",
+    "variant": "baseline",
+    "seed": 42,
+    "raw_probs_path": "C:\\school\\lightening\\thunder\\data\\processed\\swin_m_runs\\swin_m__h1x24__baseline__seed42\\raw_probs.npy",
+    "run_dir": "C:\\school\\lightening\\thunder\\data\\processed\\swin_m_runs\\swin_m__h1x24__baseline__seed42",
+    "thresholds": [
+      0.053604,
+      0.018987,
+      0.014512,
+      0.022034,
+      0.015625,
+      0.013012,
+      0.010108,
+      0.01032,
+      0.010071,
+      0.010428,
+      0.010812,
+      0.01004,
+      0.009599,
+      0.010214,
+      0.009901,
+      0.010536,
+      0.008724,
+      0.007399,
+      0.009695,
+      0.009848,
+      0.009546,
+      0.00996,
+      0.009551,
+      0.010934
+    ],
+    "calibration_methods": [
+      "isotonic",
+      "isotonic",
+      "isotonic",
+      "isotonic",
+      "isotonic",
+      "isotonic",
+      "isotonic",
+      "isotonic",
+      "isotonic",
+      "isotonic",
+      "isotonic",
+      "isotonic",
+      "isotonic",
+      "isotonic",
+      "isotonic",
+      "isotonic",
+      "isotonic",
+      "isotonic",
+      "isotonic",
+      "isotonic",
+      "isotonic",
+      "isotonic",
+      "isotonic",
+      "isotonic"
+    ],
+    "parameter_count": 71547206,
+    "model_config": {
+      "name": "swin_m",
+      "in_channels": 27,
+      "time_steps": 24,
+      "pad_to": 96,
+      "stem_channels": 16,
+      "stem_stride": 2,
+      "embed_dim": 96,
+      "depths": [
+        2,
+        2,
+        18,
+        2
+      ],
+      "num_heads": [
+        3,
+        6,
+        12,
+        24
+      ],
+      "windows": [
+        8,
+        8,
+        6,
+        6
+      ],
+      "mlp_ratio": 4.0,
+      "dropout": 0.1,
+      "drop_path": 0.1,
+      "use_moe": true,
+      "num_experts": 4,
+      "moe_top_k": 2,
+      "moe_alpha": 0.01,
+      "moe_blocks": [
+        [],
+        [],
+        [
+          16,
+          17
+        ],
+        [
+          1
+        ]
+      ],
+      "decoder_dim": 128,
+      "use_window_pool": true,
+      "grad_checkpoint": false,
+      "aux_task": null
     }
   }
 }

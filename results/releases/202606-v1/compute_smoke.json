@@ -1,0 +1,26 @@
+{
+  "generated_at": "2026-12-30T14:15:31+08:00",
+  "torch_version": "2.12.1+cpu",
+  "cuda_available": false,
+  "requested_device": "auto",
+  "resolved_device": "cpu",
+  "model_preset": "compact_cpu",
+  "product": "near",
+  "parameter_count": 423974,
+  "batch_size": 1,
+  "input_shape": [
+    1,
+    24,
+    24,
+    65,
+    71
+  ],
+  "precision": "fp32",
+  "num_workers": 0,
+  "forward_sec": 0.0122,
+  "backward_sec": 0.0113,
+  "loss": 0.725215,
+  "peak_memory": 407.445,
+  "peak_memory_kind": "process_rss_mb",
+  "note": "PDF 第 11 页起始配置为 TRAIN_DEVICE=auto、BATCH_SIZE=1、NUM_WORKERS=0、PRECISION=fp32；正式 CPU 实验因实测可行调整为 batch=2，见模型卡。"
+}

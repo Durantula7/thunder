@@ -1,137 +1,40 @@
-# 模型卡（B / M3）
+# 模型卡：完整 swin_m 级 Swin-V2 + 局部 MoE（202606-v2）
 
-- 生成时间：2026-12-31T11:03:12+08:00
-- 对外表述：某地区电网 10 kV 线路脱敏样本（2026）。
-- 数据版本：雷电风险预测学生实验数据包 v2（课程清洁版，2 km，15 min，虚拟时间 2026-06）。
-- 评测域：全网格 4,615 格；辅助域（气象有观测 1,968 格）未替代主域报告。
+- 生成时间：2027-01-02T08:20:56+08:00
+- 发布版本：`202606-v2`
+- 数据口径：课程 2 km 网格 65×71，15 min 一帧，24 帧输入，**27 个因果通道**，三条产品线分别训练/保存/选阈值。
+- 模型结构：4 阶段 Swin-V2（残差后归一化、scaled cosine attention、log-spaced 连续相对位置偏置、W-MSA/SW-MSA、循环移位、patch merging）+ 3 个局部 MoE block（4 专家 top-2，先全算再 gather，aux 0.01）+ 3D 时空卷积 stem（24→12 时间步）+ U 型解码器 + 末帧/多尺度窗口池化 shortcut。
+- 训练环境：RTX 4060 Laptop 8GB；CUDA PyTorch 2.12.1+cu130；bf16 AMP；实际采用 batch=24、梯度检查点关闭（`compute_smoke_swin_m.json` 实测单步显存约 5.1GB）；AdamW + 5% warmup + cosine，8 epoch 预算（val 早停 patience=3）。
 
-## 1. 任务与产品
+## 与 PPT / PDF 的对齐和边界
 
-| 产品 | K | 标签窗口 | 说明 |
-|---|---:|---|---|
-| `h1x24` | 24 | 头 h=0..23：`[t+4h, t+4h+4)` | 未来 24 h 逐小时 |
-| `h3x8` | 8 | 头 h=0..7：`[t+12h, t+12h+12)` | 未来 24 h 每 3 h 分段 |
-| `near` | 2 | 头 0：`[t,t+4)`；头 1：`[t,t+12)` | 未来 0–1 h / 0–3 h |
+| PPT 第 5 章参考 | 本次实现 | 说明 |
+|---|---|---|
+| 输入 [B,24,27,H,W] | [B,24,27,65,71] | 27 通道 = 原 24 因果特征 + 3 个严格 t-1 及更早的特征；2 km 课程数据 |
+| swin_m Swin-MoE | 4 阶段 C=96/192/384/768，depths=2/2/18/2，heads=3/6/12/24 | PPT 未给 swin_m 层表，本模型按此固定表实现；实际参数以代码为准 |
+| 部分 FFN 局部 MoE | Stage3 最后 2 个 + Stage4 最后 1 个 block，共 3 个 MoE block | 4 专家 top-2，无容量因子、不丢 token，先算全部专家再 gather |
+| 解码回 2 km 网格 + shortcut | 逐级上采样 + 4 级 skip + 末帧 + 4×4/8×8 窗口池化 shortcut | 输出裁剪回 65×71 |
+| 1 km 参考输入 | **未伪造** | 课程数据包仅有 2 km 网格；若提供真实 1 km 数据，可改输入分辨率后复用同一 backbone/decoder |
 
-标签规则：窗口内该格至少发生一次 `in_grid=1` 落雷即为 1；由 15 min 落雷次数场重建。`near` h0 与 `h1x24` h0 完全一致，`near` h1 与 `h3x8` h0 一致（测试验证）。
+## 训练与评估纪律
 
-## 2. 数据切分
+- 切分：PDF 暂定 1911 / 334 / 349，purged 190；训练只用 train，模型选择与校准/阈值只用 val，test 冻结后才访问。
+- 每条产品线各自初始化、各自训练、各自校准、各自保存；seed 42 事先指定为正式发布，seed 2026 用于双种子波动复验。
+- 概率校准：逐头在 val 上比较 Platt 与 isotonic，按 val Brier/ECE 选择；阈值按 val CSI 最大逐头选择。
+- 模型选择：按 val BCE（阈值无关）选最佳 checkpoint，早停 patience=3（配置上限 8 epoch；个别 run 按 val 提前停止）；不读取 test。
 
-- train：0–1910（1,911 帧）；val：2006–2339（334 帧）；test：2435–2783（349 帧）；跨边界缓冲区 1911–2005、2340–2434 共 190 帧。
-- 前 24 帧历史不足用有效历史掩码；气象取 t 之前最近完整整点小时，缺失用训练段中位数 + 5 个缺测通道。
-- 特征（24 帧 × 24 通道）：
-  - 动态 5：近 15 min 次数 log1p、最大绝对电流/100、近 1 h/3 h/6 h 滚动累计 log1p；
-  - 原点静态 19：3×3 与 5×5 邻域 1 h 累计、全域活跃格比例、10 km 邻域 1 h 累计、历史有效比例、气象五要素（训练段标准化+填充）、五个缺测标识、覆盖掩膜、归一化行列与中心距。
-- 防泄漏：仅使用 `t-1` 及更早数据；单元测试验证修改 `>=t` 的落雷不改变 t 时刻输入。
+## 正式模型参数与测试指标（宏平均，threshold/calibration 来自 val）
 
-## 3. 模型结构
+| 产品 | 模型版本 | 参数量 | 训练秒 | val CSI | test CSI | test POD | test FAR | test HSS | test Brier | test ECE | 校准 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `h1x24` | `h1x24-baseline-seed42-swin_m` | 71,547,206 | 159.6 | 0.0105 | 0.0502 | 0.3141 | 0.7614 | 0.0687 | 0.02070 | 0.01687 | isotonic, isotonic, isotonic, isotonic, isotonic, isotonic, isotonic, isotonic, isotonic, isotonic, isotonic, isotonic, isotonic, isotonic, isotonic, isotonic, isotonic, isotonic, isotonic, isotonic, isotonic, isotonic, isotonic, isotonic |
+| `h3x8` | `h3x8-baseline-seed42-swin_m` | 71,546,166 | 308.9 | 0.0349 | 0.1163 | 0.4314 | 0.8513 | 0.1585 | 0.04299 | 0.03420 | isotonic, isotonic, isotonic, isotonic, isotonic, isotonic, isotonic, isotonic |
+| `near` | `near-baseline-seed42-swin_m` | 71,545,776 | 316.5 | 0.0530 | 0.2334 | 0.7546 | 0.7457 | 0.3500 | 0.02309 | 0.01170 | isotonic, isotonic |
 
-- 主干：Swin-V2 风格（pre-LN、余弦注意力、相对位置偏置、窗口划分 W-MSA / 循环移位 SW-MSA + mask、patch merging）。
-- 局部 MoE：4 专家 top-2，门控权重归一；先算全部专家再 gather；负载均衡辅助损失 `E·Σ f_i P_i`，训练权重 0.01。
-- 解码：阶段 1 跳连融合 + 转置卷积上采样回 72×72，与末帧 6 通道快捷特征相加，裁剪回 65×71，1×1 卷积输出 K 个 logits。
-- 三产品分别初始化、分别训练、分别保存权重、分别校准与选阈值；无外部预训练权重。
-- 官方实现偏差说明：为适配 CPU-only 环境，发布模型使用 `compact_cpu` 配置（stem stride 4，embed_dim 48，阶段窗口 6/3，2+2 blocks），并非 PPT 参考的大规模 1 km/72×72 全量 Swin-V2；全部结构开关与参数见 `results/metrics.json` / `artifacts/<version>/manifest.json`。
+## 限制与未完成事项
 
-## 4. 训练配置（正式发布模型）
-
-| 产品 | 模型版本 | 参数量 | 步数 | batch | lr | seed | 训练耗时(s) | 推理 ms/帧 |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| `h1x24` | `h1x24-baseline-seed42-compact_cpu` | 424,524 | 956 | 2 | 0.001 | 42 | 57.367 | 17.221 |
-| `h3x8` | `h3x8-baseline-seed42-compact_cpu` | 424,124 | 956 | 2 | 0.001 | 42 | 76.864 | 20.299 |
-| `near` | `near-baseline-seed42-compact_cpu` | 423,974 | 956 | 2 | 0.001 | 42 | 55.143 | 16.088 |
-
-- 优化器：AdamW（weight_decay=0.01，梯度裁剪 1.0，余弦学习率退火至初始值的 5%）；损失：逐格逐头 BCE + 0.01×MoE 负载均衡辅助损失（局部 MoE）；每产品分别 1 个 epoch（956 步，batch=2）。
-- 环境与起点配置：PDF 第 11 页起点为 `TRAIN_DEVICE=auto`、`BATCH_SIZE=1`、`NUM_WORKERS=0`、`PRECISION=fp32`；本机 CPU-only 冒烟实测（`results/compute_smoke.json`：batch=1，前向约 0.012 s、反向约 0.011 s）后按机器调整为 batch=2 并记录，`NUM_WORKERS=0`、`PRECISION=fp32` 不变。
-- `TRAIN_DEVICE=auto` 在 CUDA 可用时解析为 cuda，否则 cpu；正式发布 3 个模型与全部实验 run（当前 16 个：三产品双种子 + near 6 变体双种子）均在 CPU 上完成，device 解析结果已在运行配置中记录。
-
-## 5. 校准与阈值
-
-| 产品 | 头 | 选中校准 | 阈值 | val Brier |
-|---|---:|---|---:|---:|
-| `h1x24` | 0 | `isotonic` | 0.022419 | 0.003655 |
-| `h1x24` | 1 | `isotonic` | 0.024756 | 0.003654 |
-| `h1x24` | 2 | `isotonic` | 0.026316 | 0.003649 |
-| `h1x24` | 3 | `isotonic` | 0.020611 | 0.003624 |
-| `h1x24` | 4 | `isotonic` | 0.019177 | 0.003611 |
-| `h1x24` | 5 | `isotonic` | 0.016427 | 0.003592 |
-| `h1x24` | 6 | `isotonic` | 0.012222 | 0.003593 |
-| `h1x24` | 7 | `isotonic` | 0.010375 | 0.003651 |
-| `h1x24` | 8 | `isotonic` | 0.009896 | 0.003774 |
-| `h1x24` | 9 | `isotonic` | 0.009585 | 0.003868 |
-| `h1x24` | 10 | `isotonic` | 0.009081 | 0.003931 |
-| `h1x24` | 11 | `isotonic` | 0.008593 | 0.003931 |
-| `h1x24` | 12 | `isotonic` | 0.008278 | 0.003932 |
-| `h1x24` | 13 | `isotonic` | 0.009333 | 0.003941 |
-| `h1x24` | 14 | `isotonic` | 0.008119 | 0.003935 |
-| `h1x24` | 15 | `isotonic` | 0.008288 | 0.003947 |
-| `h1x24` | 16 | `isotonic` | 0.007727 | 0.003948 |
-| `h1x24` | 17 | `isotonic` | 0.008760 | 0.003960 |
-| `h1x24` | 18 | `isotonic` | 0.008025 | 0.003985 |
-| `h1x24` | 19 | `isotonic` | 0.008181 | 0.004013 |
-| `h1x24` | 20 | `isotonic` | 0.009289 | 0.004011 |
-| `h1x24` | 21 | `isotonic` | 0.010198 | 0.003984 |
-| `h1x24` | 22 | `isotonic` | 0.011799 | 0.003933 |
-| `h1x24` | 23 | `isotonic` | 0.013360 | 0.003906 |
-| `h3x8` | 0 | `isotonic` | 0.052030 | 0.010259 |
-| `h3x8` | 1 | `isotonic` | 0.046448 | 0.010167 |
-| `h3x8` | 2 | `isotonic` | 0.033954 | 0.010356 |
-| `h3x8` | 3 | `isotonic` | 0.027823 | 0.010960 |
-| `h3x8` | 4 | `isotonic` | 0.030047 | 0.011036 |
-| `h3x8` | 5 | `isotonic` | 0.028795 | 0.011088 |
-| `h3x8` | 6 | `isotonic` | 0.028326 | 0.011241 |
-| `h3x8` | 7 | `isotonic` | 0.031976 | 0.011128 |
-| `near` | 0 | `isotonic` | 0.045365 | 0.003632 |
-| `near` | 1 | `isotonic` | 0.049916 | 0.010235 |
-
-## 6. 正式模型指标摘要（已校准）
-
-| 产品 | split | 样本数/头 | CSI | POD | FAR | HSS | Brier | ECE |
-|---|---|---:|---:|---:|---:|---:|---:|---:|
-| `h1x24` | train | 8,819,265 | 0.0741 | 0.7681 | 0.8814 | 0.1015 | 0.02215 | 0.01617 |
-| `h1x24` | val | 1,541,410 | 0.0110 | 0.2231 | 0.9447 | 0.0156 | 0.00383 | 0.00007 |
-| `h1x24` | test | 1,610,635 | 0.0622 | 0.3477 | 0.8839 | 0.0850 | 0.02057 | 0.01662 |
-| `h3x8` | train | 8,819,265 | 0.1664 | 0.7210 | 0.8132 | 0.2265 | 0.04316 | 0.03083 |
-| `h3x8` | val | 1,541,410 | 0.0311 | 0.3280 | 0.9542 | 0.0451 | 0.01078 | 0.00022 |
-| `h3x8` | test | 1,610,635 | 0.1059 | 0.3699 | 0.8372 | 0.1380 | 0.04340 | 0.03384 |
-| `near` | train | 8,819,265 | 0.2562 | 0.7872 | 0.7207 | 0.3712 | 0.02832 | 0.01908 |
-| `near` | val | 1,541,410 | 0.0463 | 0.2222 | 0.9336 | 0.0783 | 0.00693 | 0.00015 |
-| `near` | test | 1,610,635 | 0.2004 | 0.7277 | 0.7803 | 0.3024 | 0.02382 | 0.01319 |
-
-## 7. 已知限制与未完成项
-
-- 本机 PyTorch 为 CPU-only（2.12.1+cpu），无法在合理时间内完成 PPT 参考规模 Swin-V2+MoE 的充分训练；发布模型为紧凑 CPU 配置、每 run 受限训练步数，指标不代表模型族上限。
-- 气象缺测 57.36%，覆盖掩膜只是观测覆盖代理，不等同真实海陆边界。
-- 2 km 格点概率不能解释为单塔定位、跳闸概率或带电作业风险；杆塔仅 41 个格点，暴露塔数只用于巡检规模估计。
-- 23 条历史故障仅用于描述与台账系数；未建立年故障率或塔级命中模型。
-- test 基准率显著高于 val，阈值迁移偏差已在 `results/eval_report.md` 与 `results/ablation.md` 说明。
-- PPT 第 5 章扩展（Transformer 因果编码器核验、DFL/NB/Gamma 次数/强度辅助头）是任务书 M3 的可选扩展：已实现并单独报告于 `results/ppt5_report.md`，不改变本卡与正式发布产物的 Swin+MoE 概率模型；其中 Transformer 仅作为结构与因果掩码核验模块，辅助头实验不进入 `artifacts/202606-v1/`。
-
-## 8. PPT 第 5 章扩展覆盖（可选扩展，不改变正式产物）
-
-- **Transformer 因果编码器**：`pipeline/ppt5.py` 实现 2 层 4 头（d=128，d_k=32，FFN 4d）pre-LN Transformer；72×72 → 8×8 patch → 81 token/帧；因果掩码每行注意力和为 1、未来位置权重严格为 0（见 `results/ppt5_coverage.json`）。未接入正式发布主干。
-- **Swin / MoE 核验**：窗口划分、循环移位还原、mask、patch merging 形状链 16×16×96 → 8×8×192 → 4×4×384 → 2×2×768；4 专家 top-2 门控归一、负载均衡 aux 公式与反传均通过单测与 `ppt5_coverage.json`。
-- **概率头损失对照（near，双种子，同主干/同切分/同预算）**：
-
-| 损失变体 | test 宏平均 CSI mean ± std | test Brier mean ± std | test ECE | 参数量 |
-|---|---:|---:|---:|---:|
-| `baseline` | 0.2104 ± 0.0100 | 0.0241 ± 0.0002 | 0.0134 | 423,974 |
-| `no_moe` | 0.2027 ± 0.0066 | 0.0239 ± 0.0001 | 0.0128 | 283,854 |
-| `focal` | 0.1893 ± 0.0076 | 0.0243 ± 0.0003 | 0.0132 | 423,974 |
-| `weighted_bce` | 0.2126 ± 0.0188 | 0.0240 ± 0.0001 | 0.0126 | 423,974 |
-| `tversky_bce` | 0.2264 ± 0.0018 | 0.0242 ± 0.0000 | 0.0140 | 423,974 |
-| `dice_bce` | 0.2106 ± 0.0019 | 0.0242 ± 0.0001 | 0.0134 | 423,974 |
-
-- **DFL / NB / Gamma 次数与强度辅助头**：`pipeline/losses.py` 实现 33 箱 DFL（0、1..10、10.5..400 共 22 个对数箱）、NB(mu, alpha) 次数 NLL、Gamma(mu_I, k) 强度 NLL 与 n≥2 平滑 L1 辅助项；`near` 双种子单变量对照（`dfl_gamma` vs `nb_gamma`）见 `results/ppt5_count_intensity.md` 与 `results/ppt5_report.md`。辅助头不写入正式 manifest。
-- **Brier 分解**：`pipeline/losses.py` 实现 Brier = Reliability − Resolution + Uncertainty 的精确分组分解；官方 near test 诊断见 `results/ppt5_report.md` 第 1.5 节。
-- **限制**：本机 CPU-only，正式模型仍为 `compact_cpu`（1 epoch / 956 步）；未复现 PPT 的 `swin_m` 规模与 1 km/27 通道参考输入；扩展结果不代表 GPU 充分训练上限。
-
-## 9. 复现
-
-```powershell
-python scripts/01_data_check.py
-python scripts/etl_parquet_duckdb.py
-python scripts/02_train_model.py --steps 956 --seeds 42 2026
-python scripts/03_train_experiment.py --steps 956 --seeds 42 2026
-python scripts/04_ppt5_verify.py
-python scripts/05_train_ppt5_aux.py --steps 956 --seeds 42 2026
-```
+- 样本只有 1,911 个训练起报帧，完整 swin_m 参数量大，存在过拟合风险；是否优于 compact_cpu 由实测指标决定，不作业务提升保证。
+- PPT 的 1 km × 27 通道为参考项目口径；本版按要求仅使用课程 2 km 数据，未把 1 km 数据伪造出来。
+- 目标不是单塔定位；2 km 格点概率不能解释为杆塔雷击定位或跳闸概率。
+- 辅助头 DFL/NB+Gamma 及 Transformer 基准不进入正式发布概率产物，只在第 5 章报告中对照。
+- 训练日志、每 run 配置、显存峰值、随机种子与校准/冻结文件见 `results/releases/202606-v2/runs/` 及 artifacts model archive。

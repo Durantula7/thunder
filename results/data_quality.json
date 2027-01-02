@@ -1,7 +1,7 @@
 {
-  "dataset_id": "thunder-2km-202606-202606-v1",
+  "dataset_id": "thunder-2km-202606-202606-v2",
   "generated_at": "2026-12-31T11:03:12+08:00",
-  "version": "202606-v1",
+  "version": "202606-v2",
   "total_strokes": 378741,
   "in_grid": 372914,
   "missing_weather_fraction": 0.573564,
@@ -29,7 +29,7 @@
     {
       "gate": "G5_reproducibility",
       "status": "pass",
-      "detail": "版本化产物 manifest 校验通过；脚本、配置、随机种子、指标均可复现。"
+      "detail": "版本化产物 manifest 校验通过；完整 swin_m 训练配置、随机种子、日志与指标均可复现。"
     }
   ],
   "source_files": [
@@ -80,5 +80,6 @@
     "杆塔 2,272 基仅落在 41 个 2 km 格点，格点概率不可解释为单塔定位。",
     "23 条历史故障只用于描述与台账系数，不能推断年故障率或跳闸概率。",
     "A 的 06-15 微批/迟到测试与 C 的四引擎性能/10×/50× 压测记录尚未接入时，M2 报告对应章节标注为待接入，不填造数值。"
-  ]
+  ],
+  "note": "沿用同一课程数据的 M1/M2 校验；预测版本为完整 swin_m GPU 训练结果。"
 }

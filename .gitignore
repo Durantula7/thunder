@@ -13,6 +13,9 @@ data/predictions/*
 # B 发布的版本化产物仅本地/局域网交接，不入库
 artifacts/*
 !artifacts/.gitkeep
+# 本地分享用的 artifacts 压缩包，禁止上传公共仓库
+artifacts.zip
+*.zip
 
 *.csv
 *.csv.gz

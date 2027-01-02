@@ -41,7 +41,7 @@ python -m uvicorn server.main:app --host 127.0.0.1 --port 8000 --workers 1 --no-
 
 - **完整 swin_m（202606-v2，GPU）**：按 PPT 第 5 章要求实现 4 阶段 Swin-V2 + 3 个局部 MoE block（C=96/192/384/768，depths=2/2/18/2，约 7,155 万参数），输入为 **2 km × 24 帧 × 27 个因果通道**（原 24 特征 + 3 个严格 t-1 及更早特征），在 RTX 4060 Laptop 8GB 上用 CUDA PyTorch + bf16 AMP 真实训练；三产品 baseline ×2 种子、near 5 个消融 ×2 种子、DFL/NB+Gamma 辅助头 ×2 种子、2 层 4 头因果 Transformer 基准 ×2 种子。完整报告与发布产物在 `results/releases/202606-v2/` 与 `artifacts/202606-v2/`，不覆盖 `202606-v1`。设计与复现见 [`docs/swin_m_design.md`](docs/swin_m_design.md)。
 
-B 的详细说明、命令、产物与交接见 [`pipeline/README.md`](pipeline/README.md) 与 [`results/B_HANDOFF.md`](results/B_HANDOFF.md)。
+B 的详细说明、命令、产物与交接见 [`pipeline/README.md`](pipeline/README.md) 与 [`results/B_HANDOFF.md`](results/B_HANDOFF.md)。根目录 `results/` 与 `figures/` 已对齐任务书交付路径并指向 v2；v1 归档在 `results/releases/202606-v1/`，版本目录说明见 [`results/README.md`](results/README.md)。
 
 ```powershell
 # B 侧完整复现（仓库根目录；原始 CSV 通过 THUNDER_RAW_DATA_DIR 或默认相邻目录定位）

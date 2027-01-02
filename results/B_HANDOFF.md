@@ -124,4 +124,5 @@ python -m pytest tests -q
 - 训练：RTX 4060 Laptop 8GB，CUDA PyTorch 2.12.1+cu130，bf16 AMP，batch 24（显存约 5.1GB，实测见 `compute_smoke_swin_m.json`）；8 epoch 预算，val 早停 patience=3；三产品各 2 种子、near 5 个消融各 2 种子、DFL/NB+Gamma 辅助头各 2 种子、2 层 4 头因果 Transformer 2 种子，全部完成。
 - C 切换：`$env:THUNDER_ARTIFACTS_DIR="artifacts"; $env:LIGHTNING_RELEASE="202606-v2"`；绑定审计 `python -m server.release bind-audit --version 202606-v2 --source results/releases/202606-v2`。已实测 `server.release check --require-predictions` 返回 `status=ready`，`getMetrics`/`listExperiments` 可读；回退仍可设 `LIGHTNING_RELEASE="202606-v1"`。
 - 边界：PPT 的 1 km × 27 通道是参考项目输入口径；课程数据只有 2 km，本版为 2 km × 24 帧 × 27 因果通道，未伪造 1 km。辅助头与 Transformer 不进入 artifacts。
-- 旧 `202606-v1` 文件与指标未改动。
+- 旧 `202606-v1` 文件与指标未改动；完整 v1 归档在 `results/releases/202606-v1/` 与 `figures/releases/202606-v1/`。
+- 根目录 `results/`、`figures/` 已按任务书交付路径对齐为 v2，`notebooks/02_predict_eval.ipynb` 已更新为读取 v2 并执行；说明见 `results/README.md`。

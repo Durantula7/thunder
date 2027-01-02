@@ -1,0 +1,1073 @@
+{
+  "run_id": "swin_m__near__focal__seed42",
+  "product": "near",
+  "variant": "focal",
+  "changed_variable": "损失由 BCE 改为 Focal（γ=2，α=0.25）",
+  "seed": 42,
+  "official": false,
+  "model_version": "near-focal-seed42-swin_m",
+  "model_preset": "swin_m",
+  "model_config": {
+    "name": "swin_m",
+    "in_channels": 27,
+    "time_steps": 24,
+    "pad_to": 96,
+    "stem_channels": 16,
+    "stem_stride": 2,
+    "embed_dim": 96,
+    "depths": [
+      2,
+      2,
+      18,
+      2
+    ],
+    "num_heads": [
+      3,
+      6,
+      12,
+      24
+    ],
+    "windows": [
+      8,
+      8,
+      6,
+      6
+    ],
+    "mlp_ratio": 4.0,
+    "dropout": 0.1,
+    "drop_path": 0.1,
+    "use_moe": true,
+    "num_experts": 4,
+    "moe_top_k": 2,
+    "moe_alpha": 0.01,
+    "moe_blocks": [
+      [],
+      [],
+      [
+        16,
+        17
+      ],
+      [
+        1
+      ]
+    ],
+    "decoder_dim": 128,
+    "use_window_pool": true,
+    "grad_checkpoint": false,
+    "aux_task": null
+  },
+  "device": "cuda",
+  "device_info": {
+    "python": "3.13.3",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "torch": "2.12.1+cu130",
+    "cuda_version": "13.0",
+    "cuda_available": true,
+    "device": "cuda",
+    "cudnn": 92000,
+    "gpu_name": "NVIDIA GeForce RTX 4060 Laptop GPU",
+    "gpu_total_memory_mb": 8187.5,
+    "gpu_capability": "8.9"
+  },
+  "precision": "bf16",
+  "num_workers": 4,
+  "grad_checkpoint": false,
+  "epochs_configured": 8,
+  "epochs_run": 4,
+  "batch_size": 24,
+  "grad_accum": 1,
+  "effective_batch_size": 24,
+  "learning_rate": 0.0005,
+  "weight_decay": 0.05,
+  "dropout": 0.1,
+  "drop_path": 0.1,
+  "moe_aux_weight": 0.01,
+  "focal_gamma": 2.0,
+  "focal_alpha": 0.25,
+  "loss_params": {
+    "variant": "focal",
+    "pos_weight": null,
+    "tversky_alpha": null,
+    "tversky_beta": null,
+    "tversky_weight": null,
+    "dice_weight": null
+  },
+  "parameter_count": 71545776,
+  "moe_layer_count": 3,
+  "train_seconds": 153.201,
+  "inference_ms_per_frame": 23.236,
+  "steps_per_epoch": 80,
+  "total_optimizer_steps": 320,
+  "opt_steps_per_epoch": 80,
+  "best_epoch": 1,
+  "best_val_bce": 0.0654645,
+  "peak_gpu_allocated_mb": 5271.4,
+  "peak_gpu_reserved_mb": 5784.0,
+  "history": [
+    {
+      "epoch": 1,
+      "steps": 80,
+      "train_loss_mean": 0.048092,
+      "bce_loss_mean": 0.028257,
+      "aux_loss_mean": 1.983473,
+      "val_bce_loss": 0.0654645,
+      "is_best": true,
+      "lr_end": 0.00049273,
+      "epoch_seconds": 33.093,
+      "data_wait_seconds_approx": 8.873,
+      "gpu_peak_allocated_mb": 5271.4,
+      "gpu_peak_reserved_mb": 5784.0,
+      "routing": {
+        "layers": [
+          {
+            "stage": 3,
+            "block": 16,
+            "load": [
+              0.5,
+              0.0,
+              0.0,
+              0.5
+            ],
+            "prob_mean": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "entropy": -0.0
+          },
+          {
+            "stage": 3,
+            "block": 17,
+            "load": [
+              0.0,
+              0.5,
+              0.0,
+              0.5
+            ],
+            "prob_mean": [
+              1.3469311101755985e-33,
+              1.0,
+              0.0,
+              3.7435985951914516e-18
+            ],
+            "entropy": 7.757958220289886e-17
+          },
+          {
+            "stage": 4,
+            "block": 1,
+            "load": [
+              0.5,
+              0.02222222089767456,
+              0.47777777910232544,
+              0.0
+            ],
+            "prob_mean": [
+              1.0,
+              2.0866110617134837e-08,
+              6.886769909897339e-08,
+              1.2091222131114384e-20
+            ],
+            "entropy": 1.5532634733972372e-06
+          }
+        ],
+        "max_load": 0.5,
+        "load_cv": 0.9855295304711383,
+        "mean_entropy": 5.177544911582723e-07
+      }
+    },
+    {
+      "epoch": 2,
+      "steps": 80,
+      "train_loss_mean": 0.028509,
+      "bce_loss_mean": 0.008509,
+      "aux_loss_mean": 2.0,
+      "val_bce_loss": 0.07131525,
+      "is_best": false,
+      "lr_end": 0.00044992,
+      "epoch_seconds": 28.091,
+      "data_wait_seconds_approx": 4.57,
+      "gpu_peak_allocated_mb": 5271.4,
+      "gpu_peak_reserved_mb": 5784.0,
+      "routing": {
+        "layers": [
+          {
+            "stage": 3,
+            "block": 16,
+            "load": [
+              0.5,
+              0.0,
+              0.0,
+              0.5
+            ],
+            "prob_mean": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "entropy": -0.0
+          },
+          {
+            "stage": 3,
+            "block": 17,
+            "load": [
+              0.0,
+              0.5,
+              0.0,
+              0.5
+            ],
+            "prob_mean": [
+              6.088160749397101e-33,
+              1.0,
+              0.0,
+              5.870476405460767e-18
+            ],
+            "entropy": 1.216554379216439e-16
+          },
+          {
+            "stage": 4,
+            "block": 1,
+            "load": [
+              0.5,
+              0.02500000037252903,
+              0.4749999940395355,
+              0.0
+            ],
+            "prob_mean": [
+              1.0,
+              1.9576688714550983e-08,
+              7.300945270571901e-08,
+              1.6882467112110328e-20
+            ],
+            "entropy": 1.5970241520335549e-06
+          }
+        ],
+        "max_load": 0.5,
+        "load_cv": 0.9837716263426298,
+        "mean_entropy": 5.323413840517368e-07
+      }
+    },
+    {
+      "epoch": 3,
+      "steps": 80,
+      "train_loss_mean": 0.028336,
+      "bce_loss_mean": 0.008336,
+      "aux_loss_mean": 2.0,
+      "val_bce_loss": 0.07410248,
+      "is_best": false,
+      "lr_end": 0.00037554,
+      "epoch_seconds": 27.545,
+      "data_wait_seconds_approx": 4.211,
+      "gpu_peak_allocated_mb": 5271.4,
+      "gpu_peak_reserved_mb": 5784.0,
+      "routing": {
+        "layers": [
+          {
+            "stage": 3,
+            "block": 16,
+            "load": [
+              0.5,
+              0.0,
+              0.0,
+              0.5
+            ],
+            "prob_mean": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "entropy": -0.0
+          },
+          {
+            "stage": 3,
+            "block": 17,
+            "load": [
+              0.0,
+              0.5,
+              0.0,
+              0.5
+            ],
+            "prob_mean": [
+              1.9547062811942356e-31,
+              1.0,
+              0.0,
+              3.1342452436063006e-17
+            ],
+            "entropy": 6.495179929652799e-16
+          },
+          {
+            "stage": 4,
+            "block": 1,
+            "load": [
+              0.5,
+              0.028703702613711357,
+              0.4712962806224823,
+              0.0
+            ],
+            "prob_mean": [
+              1.0,
+              2.8336502921888496e-08,
+              6.824981824138376e-08,
+              4.69350317108579e-21
+            ],
+            "entropy": 1.676427359598165e-06
+          }
+        ],
+        "max_load": 0.5,
+        "load_cv": 0.9814463799920514,
+        "mean_entropy": 5.588091200825609e-07
+      }
+    },
+    {
+      "epoch": 4,
+      "steps": 80,
+      "train_loss_mean": 0.02818,
+      "bce_loss_mean": 0.00818,
+      "aux_loss_mean": 2.0,
+      "val_bce_loss": 0.08145824,
+      "is_best": false,
+      "lr_end": 0.00028211,
+      "epoch_seconds": 27.804,
+      "data_wait_seconds_approx": 4.429,
+      "gpu_peak_allocated_mb": 5271.4,
+      "gpu_peak_reserved_mb": 5784.0,
+      "routing": {
+        "layers": [
+          {
+            "stage": 3,
+            "block": 16,
+            "load": [
+              0.4990740716457367,
+              0.0009259259095415473,
+              0.0,
+              0.5
+            ],
+            "prob_mean": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "entropy": 0.0
+          },
+          {
+            "stage": 3,
+            "block": 17,
+            "load": [
+              0.0,
+              0.5,
+              0.0,
+              0.5
+            ],
+            "prob_mean": [
+              2.857037550305631e-32,
+              1.0,
+              0.0,
+              2.4306230806921563e-17
+            ],
+            "entropy": 5.037045004085635e-16
+          },
+          {
+            "stage": 4,
+            "block": 1,
+            "load": [
+              0.5,
+              0.040740739554166794,
+              0.4592592418193817,
+              0.0
+            ],
+            "prob_mean": [
+              1.0,
+              3.0925829008765504e-08,
+              7.821117264938948e-08,
+              1.1090911162325587e-20
+            ],
+            "entropy": 1.887922735477332e-06
+          }
+        ],
+        "max_load": 0.5,
+        "load_cv": 0.9734251344936753,
+        "mean_entropy": 6.293075786603455e-07
+      }
+    }
+  ],
+  "thresholds": [
+    0.055166,
+    0.056654
+  ],
+  "calibration_methods": [
+    "isotonic",
+    "isotonic"
+  ],
+  "calibration_comparison": {
+    "fit_split": "val",
+    "fit_frames": 334,
+    "comparison_metric": "val Brier (primary), val ECE (secondary), method name (tie)",
+    "subsample_max_samples": 300000,
+    "heads": [
+      {
+        "head": 0,
+        "head_name": "h0_0_1h",
+        "val_positive_rate": 0.003699,
+        "platt": {
+          "brier": 0.003618,
+          "ece": 0.000223
+        },
+        "isotonic": {
+          "brier": 0.003616,
+          "ece": 0.000189
+        },
+        "selected": "isotonic",
+        "threshold": 0.055166,
+        "threshold_selection": {
+          "selection_metric": "csi_val",
+          "val_metrics": {
+            "tp": 710,
+            "fp": 9036,
+            "fn": 4992,
+            "tn": 1526672,
+            "pod": 0.124518,
+            "far": 0.92715,
+            "csi": 0.048175,
+            "hss": 0.087663,
+            "precision": 0.07285
+          },
+          "candidates_scanned": 143,
+          "tie_break": "CSI desc, HSS desc, |thr-0.5| asc, thr asc"
+        }
+      },
+      {
+        "head": 1,
+        "head_name": "h1_0_3h",
+        "val_positive_rate": 0.010645,
+        "platt": {
+          "brier": 0.010281,
+          "ece": 0.001059
+        },
+        "isotonic": {
+          "brier": 0.010208,
+          "ece": 0.000169
+        },
+        "selected": "isotonic",
+        "threshold": 0.056654,
+        "threshold_selection": {
+          "selection_metric": "csi_val",
+          "val_metrics": {
+            "tp": 5173,
+            "fp": 68218,
+            "fn": 11236,
+            "tn": 1456783,
+            "pod": 0.315254,
+            "far": 0.929515,
+            "csi": 0.061127,
+            "hss": 0.099543,
+            "precision": 0.070485
+          },
+          "candidates_scanned": 280,
+          "tie_break": "CSI desc, HSS desc, |thr-0.5| asc, thr asc"
+        }
+      }
+    ]
+  },
+  "val_macro": {
+    "csi": 0.054651,
+    "pod": 0.219886,
+    "far": 0.928333,
+    "hss": 0.093603,
+    "precision": 0.071667,
+    "pr_auc": 0.046686,
+    "brier": 0.006912,
+    "ece": 0.000179
+  },
+  "test_macro": {
+    "csi": 0.201222,
+    "pod": 0.774025,
+    "far": 0.786305,
+    "hss": 0.303866,
+    "precision": 0.213695,
+    "pr_auc": 0.293699,
+    "brier": 0.024019,
+    "ece": 0.012453
+  },
+  "train_macro": null,
+  "metrics": [
+    {
+      "product": "near",
+      "head": 0,
+      "head_name": "h0_0_1h",
+      "model_version": "near-focal-seed42-swin_m",
+      "split": "val",
+      "split_id": "near-val-near-focal-seed42-swin_m",
+      "threshold": 0.055166,
+      "domain": "all_4615",
+      "samples": 1541410,
+      "tp": 710,
+      "fp": 9036,
+      "fn": 4992,
+      "tn": 1526672,
+      "csi": 0.048175,
+      "pod": 0.124518,
+      "far": 0.92715,
+      "hss": 0.087663,
+      "precision": 0.07285,
+      "pr_auc": 0.034816155032095654,
+      "brier": 0.003616,
+      "ece": 0.000189,
+      "calibration": "isotonic",
+      "positive_rate": 0.003699,
+      "mean_prob": 0.003611,
+      "reliability_bins": [
+        {
+          "lo": 0.0,
+          "hi": 0.06666666666666667,
+          "count": 1537583,
+          "confidence": 0.003325,
+          "accuracy": 0.003464
+        },
+        {
+          "lo": 0.06666666666666667,
+          "hi": 0.13333333333333333,
+          "count": 2243,
+          "confidence": 0.09036,
+          "accuracy": 0.076237
+        },
+        {
+          "lo": 0.13333333333333333,
+          "hi": 0.2,
+          "count": 1584,
+          "confidence": 0.158877,
+          "accuracy": 0.129419
+        },
+        {
+          "lo": 0.2,
+          "hi": 0.26666666666666666,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.26666666666666666,
+          "hi": 0.3333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.3333333333333333,
+          "hi": 0.4,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.4,
+          "hi": 0.4666666666666667,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.4666666666666667,
+          "hi": 0.5333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.5333333333333333,
+          "hi": 0.6,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.6,
+          "hi": 0.6666666666666666,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.6666666666666666,
+          "hi": 0.7333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.7333333333333333,
+          "hi": 0.8,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8,
+          "hi": 0.8666666666666667,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8666666666666667,
+          "hi": 0.9333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.9333333333333333,
+          "hi": 1.0,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        }
+      ],
+      "raw_metrics": {
+        "threshold": 0.055166,
+        "csi": 0.014191,
+        "pod": 0.8141,
+        "far": 0.985763,
+        "hss": 0.020866,
+        "pr_auc": 0.03746394792465543,
+        "brier": 0.005271,
+        "ece": 0.029533
+      }
+    },
+    {
+      "product": "near",
+      "head": 1,
+      "head_name": "h1_0_3h",
+      "model_version": "near-focal-seed42-swin_m",
+      "split": "val",
+      "split_id": "near-val-near-focal-seed42-swin_m",
+      "threshold": 0.056654,
+      "domain": "all_4615",
+      "samples": 1541410,
+      "tp": 5173,
+      "fp": 68218,
+      "fn": 11236,
+      "tn": 1456783,
+      "csi": 0.061127,
+      "pod": 0.315254,
+      "far": 0.929515,
+      "hss": 0.099543,
+      "precision": 0.070485,
+      "pr_auc": 0.05855645959188966,
+      "brier": 0.010208,
+      "ece": 0.000169,
+      "calibration": "isotonic",
+      "positive_rate": 0.010645,
+      "mean_prob": 0.010638,
+      "reliability_bins": [
+        {
+          "lo": 0.0,
+          "hi": 0.06666666666666667,
+          "count": 1512437,
+          "confidence": 0.009137,
+          "accuracy": 0.00922
+        },
+        {
+          "lo": 0.06666666666666667,
+          "hi": 0.13333333333333333,
+          "count": 26657,
+          "confidence": 0.084427,
+          "accuracy": 0.080054
+        },
+        {
+          "lo": 0.13333333333333333,
+          "hi": 0.2,
+          "count": 2203,
+          "confidence": 0.134657,
+          "accuracy": 0.139809
+        },
+        {
+          "lo": 0.2,
+          "hi": 0.26666666666666666,
+          "count": 1,
+          "confidence": 0.228229,
+          "accuracy": 0.0
+        },
+        {
+          "lo": 0.26666666666666666,
+          "hi": 0.3333333333333333,
+          "count": 112,
+          "confidence": 0.275855,
+          "accuracy": 0.205357
+        },
+        {
+          "lo": 0.3333333333333333,
+          "hi": 0.4,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.4,
+          "hi": 0.4666666666666667,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.4666666666666667,
+          "hi": 0.5333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.5333333333333333,
+          "hi": 0.6,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.6,
+          "hi": 0.6666666666666666,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.6666666666666666,
+          "hi": 0.7333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.7333333333333333,
+          "hi": 0.8,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8,
+          "hi": 0.8666666666666667,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8666666666666667,
+          "hi": 0.9333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.9333333333333333,
+          "hi": 1.0,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        }
+      ],
+      "raw_metrics": {
+        "threshold": 0.056654,
+        "csi": 0.021136,
+        "pod": 0.979402,
+        "far": 0.978854,
+        "hss": 0.020995,
+        "pr_auc": 0.06100235140278541,
+        "brier": 0.014342,
+        "ece": 0.053606
+      }
+    },
+    {
+      "product": "near",
+      "head": 0,
+      "head_name": "h0_0_1h",
+      "model_version": "near-focal-seed42-swin_m",
+      "split": "test",
+      "split_id": "near-test-near-focal-seed42-swin_m",
+      "threshold": 0.055166,
+      "domain": "all_4615",
+      "samples": 1610635,
+      "tp": 20688,
+      "fp": 87606,
+      "fn": 6613,
+      "tn": 1495728,
+      "csi": 0.180041,
+      "pod": 0.757774,
+      "far": 0.808964,
+      "hss": 0.285807,
+      "precision": 0.191036,
+      "pr_auc": 0.2579365543156206,
+      "brier": 0.014381,
+      "ece": 0.005786,
+      "calibration": "isotonic",
+      "positive_rate": 0.01695,
+      "mean_prob": 0.011164,
+      "reliability_bins": [
+        {
+          "lo": 0.0,
+          "hi": 0.06666666666666667,
+          "count": 1543005,
+          "confidence": 0.005577,
+          "accuracy": 0.006964
+        },
+        {
+          "lo": 0.06666666666666667,
+          "hi": 0.13333333333333333,
+          "count": 24137,
+          "confidence": 0.092201,
+          "accuracy": 0.154327
+        },
+        {
+          "lo": 0.13333333333333333,
+          "hi": 0.2,
+          "count": 43493,
+          "confidence": 0.164414,
+          "accuracy": 0.29499
+        },
+        {
+          "lo": 0.2,
+          "hi": 0.26666666666666666,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.26666666666666666,
+          "hi": 0.3333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.3333333333333333,
+          "hi": 0.4,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.4,
+          "hi": 0.4666666666666667,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.4666666666666667,
+          "hi": 0.5333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.5333333333333333,
+          "hi": 0.6,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.6,
+          "hi": 0.6666666666666666,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.6666666666666666,
+          "hi": 0.7333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.7333333333333333,
+          "hi": 0.8,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8,
+          "hi": 0.8666666666666667,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8666666666666667,
+          "hi": 0.9333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.9333333333333333,
+          "hi": 1.0,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        }
+      ],
+      "raw_metrics": {
+        "threshold": 0.055166,
+        "csi": 0.050267,
+        "pod": 0.974983,
+        "far": 0.949668,
+        "hss": 0.065601,
+        "pr_auc": 0.3065815725304649,
+        "brier": 0.015751,
+        "ece": 0.035376
+      }
+    },
+    {
+      "product": "near",
+      "head": 1,
+      "head_name": "h1_0_3h",
+      "model_version": "near-focal-seed42-swin_m",
+      "split": "test",
+      "split_id": "near-test-near-focal-seed42-swin_m",
+      "threshold": 0.056654,
+      "domain": "all_4615",
+      "samples": 1610635,
+      "tp": 51153,
+      "fp": 165273,
+      "fn": 13575,
+      "tn": 1380634,
+      "csi": 0.222403,
+      "pod": 0.790276,
+      "far": 0.763647,
+      "hss": 0.321925,
+      "precision": 0.236353,
+      "pr_auc": 0.3294616771732805,
+      "brier": 0.033657,
+      "ece": 0.019121,
+      "calibration": "isotonic",
+      "positive_rate": 0.040188,
+      "mean_prob": 0.021067,
+      "reliability_bins": [
+        {
+          "lo": 0.0,
+          "hi": 0.06666666666666667,
+          "count": 1451693,
+          "confidence": 0.010802,
+          "accuracy": 0.012814
+        },
+        {
+          "lo": 0.06666666666666667,
+          "hi": 0.13333333333333333,
+          "count": 105475,
+          "confidence": 0.091183,
+          "accuracy": 0.225172
+        },
+        {
+          "lo": 0.13333333333333333,
+          "hi": 0.2,
+          "count": 43310,
+          "confidence": 0.134723,
+          "accuracy": 0.380767
+        },
+        {
+          "lo": 0.2,
+          "hi": 0.26666666666666666,
+          "count": 92,
+          "confidence": 0.233093,
+          "accuracy": 0.5
+        },
+        {
+          "lo": 0.26666666666666666,
+          "hi": 0.3333333333333333,
+          "count": 10065,
+          "confidence": 0.275855,
+          "accuracy": 0.580129
+        },
+        {
+          "lo": 0.3333333333333333,
+          "hi": 0.4,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.4,
+          "hi": 0.4666666666666667,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.4666666666666667,
+          "hi": 0.5333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.5333333333333333,
+          "hi": 0.6,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.6,
+          "hi": 0.6666666666666666,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.6666666666666666,
+          "hi": 0.7333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.7333333333333333,
+          "hi": 0.8,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8,
+          "hi": 0.8666666666666667,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.8666666666666667,
+          "hi": 0.9333333333333333,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        },
+        {
+          "lo": 0.9333333333333333,
+          "hi": 1.0,
+          "count": 0,
+          "confidence": null,
+          "accuracy": null
+        }
+      ],
+      "raw_metrics": {
+        "threshold": 0.056654,
+        "csi": 0.07476,
+        "pod": 0.997837,
+        "far": 0.925228,
+        "hss": 0.069546,
+        "pr_auc": 0.3702736046578532,
+        "brier": 0.033429,
+        "ece": 0.048722
+      }
+    }
+  ],
+  "raw_probs_path": null,
+  "test_freeze_path": "C:\\school\\lightening\\thunder\\data\\processed\\swin_m_runs\\swin_m__near__focal__seed42\\test_freeze.json",
+  "run_dir": "C:\\school\\lightening\\thunder\\data\\processed\\swin_m_runs\\swin_m__near__focal__seed42",
+  "generated_at": "2027-01-01T22:27:57+08:00"
+}

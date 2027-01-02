@@ -1,0 +1,732 @@
+{
+  "run_id": "swin_m__near__nb_gamma__seed2026",
+  "product": "near",
+  "variant": "nb_gamma",
+  "changed_variable": "次数头：NB；强度头：Gamma",
+  "seed": 2026,
+  "device": "cuda",
+  "precision": "bf16",
+  "num_workers": 4,
+  "grad_checkpoint": false,
+  "parameter_count": 71546296,
+  "model_config": {
+    "name": "swin_m_nb_gamma",
+    "in_channels": 27,
+    "time_steps": 24,
+    "pad_to": 96,
+    "stem_channels": 16,
+    "stem_stride": 2,
+    "embed_dim": 96,
+    "depths": [
+      2,
+      2,
+      18,
+      2
+    ],
+    "num_heads": [
+      3,
+      6,
+      12,
+      24
+    ],
+    "windows": [
+      8,
+      8,
+      6,
+      6
+    ],
+    "mlp_ratio": 4.0,
+    "dropout": 0.1,
+    "drop_path": 0.1,
+    "use_moe": true,
+    "num_experts": 4,
+    "moe_top_k": 2,
+    "moe_alpha": 0.01,
+    "moe_blocks": [
+      [],
+      [],
+      [
+        16,
+        17
+      ],
+      [
+        1
+      ]
+    ],
+    "decoder_dim": 128,
+    "use_window_pool": true,
+    "grad_checkpoint": false,
+    "aux_task": "nb_gamma"
+  },
+  "batch_size": 24,
+  "grad_accum": 1,
+  "learning_rate": 0.0005,
+  "weight_decay": 0.05,
+  "epochs": 8,
+  "epochs_run": 8,
+  "best_epoch": 7,
+  "best_val_total": 0.22250544,
+  "steps": 640,
+  "steps_per_epoch": 80,
+  "loss_weights": {
+    "prob_bce": 1.0,
+    "count": 0.2,
+    "gamma_nll": 0.05,
+    "gamma_smooth_l1": 0.02,
+    "moe_aux": 0.01
+  },
+  "dfl_bins": 33,
+  "history": [
+    {
+      "epoch": 1,
+      "steps": 80,
+      "train_loss_mean": 1.938179,
+      "prob_bce_mean": 0.297665,
+      "count_loss_mean": 0.410516,
+      "gamma_nll_mean": 30.639072,
+      "gamma_l1_mean": 0.328985,
+      "moe_aux_mean": 1.9878,
+      "val_losses": {
+        "prob_bce": 0.03542002,
+        "count_loss": 0.05381222,
+        "gamma_nll": 3.59127263,
+        "gamma_l1": 0.12690989,
+        "total": 0.2282843
+      },
+      "val_total": 0.2282843,
+      "is_best": true,
+      "epoch_seconds": 60.789,
+      "routing": {
+        "layers": [
+          {
+            "stage": 3,
+            "block": 16,
+            "load": [
+              0.0,
+              0.5,
+              0.5,
+              0.0
+            ],
+            "prob_mean": [
+              6.617822013845711e-38,
+              0.006947931367903948,
+              0.9930521249771118,
+              0.0
+            ],
+            "entropy": 0.027241025120019913
+          },
+          {
+            "stage": 3,
+            "block": 17,
+            "load": [
+              0.5,
+              0.0,
+              0.0,
+              0.5
+            ],
+            "prob_mean": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "entropy": -0.0
+          },
+          {
+            "stage": 4,
+            "block": 1,
+            "load": [
+              0.5,
+              0.5,
+              0.0,
+              0.0
+            ],
+            "prob_mean": [
+              0.6863005757331848,
+              0.31123360991477966,
+              0.0024657954927533865,
+              5.946971973029569e-13
+            ],
+            "entropy": 0.609599769115448
+          }
+        ],
+        "max_load": 0.5,
+        "load_cv": 1.0,
+        "mean_entropy": 0.21228026474515596
+      }
+    },
+    {
+      "epoch": 2,
+      "steps": 80,
+      "train_loss_mean": 1.259038,
+      "prob_bce_mean": 0.094559,
+      "count_loss_mean": 0.203673,
+      "gamma_nll_mean": 22.026921,
+      "gamma_l1_mean": 0.119934,
+      "moe_aux_mean": 1.999899,
+      "val_losses": {
+        "prob_bce": 0.03566447,
+        "count_loss": 0.04762724,
+        "gamma_nll": 3.58708655,
+        "gamma_l1": 0.14174102,
+        "total": 0.22737907
+      },
+      "val_total": 0.22737907,
+      "is_best": true,
+      "epoch_seconds": 45.704,
+      "routing": {
+        "layers": [
+          {
+            "stage": 3,
+            "block": 16,
+            "load": [
+              0.0,
+              0.5,
+              0.5,
+              0.0
+            ],
+            "prob_mean": [
+              4.708754934652091e-36,
+              0.006133950315415859,
+              0.9938660860061646,
+              0.0
+            ],
+            "entropy": 0.028517358005046844
+          },
+          {
+            "stage": 3,
+            "block": 17,
+            "load": [
+              0.5,
+              0.0,
+              0.0,
+              0.5
+            ],
+            "prob_mean": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "entropy": -0.0
+          },
+          {
+            "stage": 4,
+            "block": 1,
+            "load": [
+              0.5,
+              0.0,
+              0.5,
+              0.0
+            ],
+            "prob_mean": [
+              7.620496022606844e-17,
+              2.3553684633087664e-18,
+              1.0,
+              2.2004948168350036e-19
+            ],
+            "entropy": 1.6325867608892259e-15
+          }
+        ],
+        "max_load": 0.5,
+        "load_cv": 1.0,
+        "mean_entropy": 0.009505786001682826
+      }
+    },
+    {
+      "epoch": 3,
+      "steps": 80,
+      "train_loss_mean": 1.209082,
+      "prob_bce_mean": 0.091681,
+      "count_loss_mean": 0.192835,
+      "gamma_nll_mean": 21.130003,
+      "gamma_l1_mean": 0.11668,
+      "moe_aux_mean": 2.0,
+      "val_losses": {
+        "prob_bce": 0.03448527,
+        "count_loss": 0.04808379,
+        "gamma_nll": 3.57162008,
+        "gamma_l1": 0.09750316,
+        "total": 0.2246331
+      },
+      "val_total": 0.2246331,
+      "is_best": true,
+      "epoch_seconds": 46.496,
+      "routing": {
+        "layers": [
+          {
+            "stage": 3,
+            "block": 16,
+            "load": [
+              0.0,
+              0.5,
+              0.5,
+              0.0
+            ],
+            "prob_mean": [
+              4.035528821966439e-37,
+              0.007963831536471844,
+              0.9920362234115601,
+              0.0
+            ],
+            "entropy": 0.03505246341228485
+          },
+          {
+            "stage": 3,
+            "block": 17,
+            "load": [
+              0.5,
+              0.0,
+              0.0,
+              0.5
+            ],
+            "prob_mean": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "entropy": -0.0
+          },
+          {
+            "stage": 4,
+            "block": 1,
+            "load": [
+              0.5,
+              0.0,
+              0.5,
+              0.0
+            ],
+            "prob_mean": [
+              8.649077247215302e-17,
+              2.675460063406574e-18,
+              1.0,
+              2.436421461689788e-19
+            ],
+            "entropy": 1.8528646668445215e-15
+          }
+        ],
+        "max_load": 0.5,
+        "load_cv": 1.0,
+        "mean_entropy": 0.011684154470762235
+      }
+    },
+    {
+      "epoch": 4,
+      "steps": 80,
+      "train_loss_mean": 1.277138,
+      "prob_bce_mean": 0.08855,
+      "count_loss_mean": 0.183509,
+      "gamma_nll_mean": 22.591946,
+      "gamma_l1_mean": 0.114457,
+      "moe_aux_mean": 2.0,
+      "val_losses": {
+        "prob_bce": 0.03524514,
+        "count_loss": 0.04437003,
+        "gamma_nll": 3.55155022,
+        "gamma_l1": 0.12416967,
+        "total": 0.22418005
+      },
+      "val_total": 0.22418005,
+      "is_best": true,
+      "epoch_seconds": 44.386,
+      "routing": {
+        "layers": [
+          {
+            "stage": 3,
+            "block": 16,
+            "load": [
+              0.0,
+              0.5,
+              0.5,
+              0.0
+            ],
+            "prob_mean": [
+              5.597264436177877e-35,
+              0.017110640183091164,
+              0.9828893542289734,
+              0.0
+            ],
+            "entropy": 0.0585298091173172
+          },
+          {
+            "stage": 3,
+            "block": 17,
+            "load": [
+              0.5,
+              0.0,
+              0.0,
+              0.5
+            ],
+            "prob_mean": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "entropy": -0.0
+          },
+          {
+            "stage": 4,
+            "block": 1,
+            "load": [
+              0.5,
+              0.0,
+              0.5,
+              0.0
+            ],
+            "prob_mean": [
+              9.290043622014882e-17,
+              3.3869098364573074e-18,
+              1.0,
+              2.983413770292143e-19
+            ],
+            "entropy": 2.0015710416139074e-15
+          }
+        ],
+        "max_load": 0.5,
+        "load_cv": 1.0,
+        "mean_entropy": 0.019509936372439734
+      }
+    },
+    {
+      "epoch": 5,
+      "steps": 80,
+      "train_loss_mean": 1.281803,
+      "prob_bce_mean": 0.087159,
+      "count_loss_mean": 0.178598,
+      "gamma_nll_mean": 22.735931,
+      "gamma_l1_mean": 0.106411,
+      "moe_aux_mean": 2.0,
+      "val_losses": {
+        "prob_bce": 0.03473465,
+        "count_loss": 0.04303556,
+        "gamma_nll": 3.55926786,
+        "gamma_l1": 0.11185279,
+        "total": 0.22354221
+      },
+      "val_total": 0.22354221,
+      "is_best": true,
+      "epoch_seconds": 44.967,
+      "routing": {
+        "layers": [
+          {
+            "stage": 3,
+            "block": 16,
+            "load": [
+              0.0,
+              0.5,
+              0.5,
+              0.0
+            ],
+            "prob_mean": [
+              3.217159218729929e-36,
+              0.006348091643303633,
+              0.9936518669128418,
+              0.0
+            ],
+            "entropy": 0.02900036610662937
+          },
+          {
+            "stage": 3,
+            "block": 17,
+            "load": [
+              0.5,
+              0.0,
+              0.0,
+              0.5
+            ],
+            "prob_mean": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "entropy": -0.0
+          },
+          {
+            "stage": 4,
+            "block": 1,
+            "load": [
+              0.5,
+              0.0,
+              0.5,
+              0.0
+            ],
+            "prob_mean": [
+              6.372110409930384e-17,
+              2.0717648340064386e-18,
+              1.0,
+              1.5967040222247244e-19
+            ],
+            "entropy": 1.366752034898805e-15
+          }
+        ],
+        "max_load": 0.5,
+        "load_cv": 1.0,
+        "mean_entropy": 0.009666788702210246
+      }
+    },
+    {
+      "epoch": 6,
+      "steps": 80,
+      "train_loss_mean": 1.236081,
+      "prob_bce_mean": 0.085787,
+      "count_loss_mean": 0.175299,
+      "gamma_nll_mean": 21.862724,
+      "gamma_l1_mean": 0.104941,
+      "moe_aux_mean": 2.0,
+      "val_losses": {
+        "prob_bce": 0.034319,
+        "count_loss": 0.04108779,
+        "gamma_nll": 3.55848165,
+        "gamma_l1": 0.11803491,
+        "total": 0.22282134
+      },
+      "val_total": 0.22282134,
+      "is_best": true,
+      "epoch_seconds": 43.23,
+      "routing": {
+        "layers": [
+          {
+            "stage": 3,
+            "block": 16,
+            "load": [
+              0.0,
+              0.5,
+              0.5,
+              0.0
+            ],
+            "prob_mean": [
+              2.137344361171418e-36,
+              0.9999822378158569,
+              1.7758628018782474e-05,
+              0.0
+            ],
+            "entropy": 0.0001861971541075036
+          },
+          {
+            "stage": 3,
+            "block": 17,
+            "load": [
+              0.5,
+              0.0,
+              0.0,
+              0.5
+            ],
+            "prob_mean": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "entropy": -0.0
+          },
+          {
+            "stage": 4,
+            "block": 1,
+            "load": [
+              0.5,
+              0.0,
+              0.5,
+              0.0
+            ],
+            "prob_mean": [
+              8.630983167624072e-17,
+              2.9032356188064726e-18,
+              1.0,
+              2.249118561192402e-19
+            ],
+            "entropy": 1.8534472137539957e-15
+          }
+        ],
+        "max_load": 0.5,
+        "load_cv": 1.0,
+        "mean_entropy": 6.206571803645234e-05
+      }
+    },
+    {
+      "epoch": 7,
+      "steps": 80,
+      "train_loss_mean": 1.208099,
+      "prob_bce_mean": 0.084763,
+      "count_loss_mean": 0.173581,
+      "gamma_nll_mean": 21.330533,
+      "gamma_l1_mean": 0.104661,
+      "moe_aux_mean": 2.0,
+      "val_losses": {
+        "prob_bce": 0.03382191,
+        "count_loss": 0.04018205,
+        "gamma_nll": 3.55846847,
+        "gamma_l1": 0.13618471,
+        "total": 0.22250544
+      },
+      "val_total": 0.22250544,
+      "is_best": true,
+      "epoch_seconds": 37.758,
+      "routing": {
+        "layers": [
+          {
+            "stage": 3,
+            "block": 16,
+            "load": [
+              0.0,
+              0.5,
+              0.5,
+              0.0
+            ],
+            "prob_mean": [
+              4.2977613145553105e-36,
+              1.0,
+              5.8500653210558085e-08,
+              3.2229864679470793e-44
+            ],
+            "entropy": 8.668342843520804e-07
+          },
+          {
+            "stage": 3,
+            "block": 17,
+            "load": [
+              0.5,
+              0.0,
+              0.0,
+              0.5
+            ],
+            "prob_mean": [
+              0.0,
+              0.0,
+              0.0,
+              1.0
+            ],
+            "entropy": -0.0
+          },
+          {
+            "stage": 4,
+            "block": 1,
+            "load": [
+              0.5,
+              0.0,
+              0.5,
+              0.0
+            ],
+            "prob_mean": [
+              3.9389533441497326e-16,
+              1.393828283473291e-17,
+              1.0,
+              1.0754865839613395e-18
+            ],
+            "entropy": 8.473932750700623e-15
+          }
+        ],
+        "max_load": 0.5,
+        "load_cv": 1.0,
+        "mean_entropy": 2.889447642753377e-07
+      }
+    },
+    {
+      "epoch": 8,
+      "steps": 80,
+      "train_loss_mean": 1.241645,
+      "prob_bce_mean": 0.084297,
+      "count_loss_mean": 0.172156,
+      "gamma_nll_mean": 22.018263,
+      "gamma_l1_mean": 0.100217,
+      "moe_aux_mean": 2.0,
+      "val_losses": {
+        "prob_bce": 0.03400198,
+        "count_loss": 0.04058741,
+        "gamma_nll": 3.56416893,
+        "gamma_l1": 0.11826294,
+        "total": 0.22269316
+      },
+      "val_total": 0.22269316,
+      "is_best": false,
+      "epoch_seconds": 37.363,
+      "routing": {
+        "layers": [
+          {
+            "stage": 3,
+            "block": 16,
+            "load": [
+              0.0,
+              0.5,
+              0.5,
+              0.0
+            ],
+            "prob_mean": [
+              2.655655443380527e-31,
+              0.9999998807907104,
+              1.8114468502972159e-07,
+              1.5378087007720092e-36
+            ],
+            "entropy": 2.4174789814424003e-06
+          },
+          {
+            "stage": 3,
+            "block": 17,
+            "load": [
+              0.3118055462837219,
+              0.18819443881511688,
+              0.0,
+              0.5
+            ],
+            "prob_mean": [
+              0.0,
+              3.0976277086270455e-39,
+              0.0,
+              1.0
+            ],
+            "entropy": 6.4192966972885e-38
+          },
+          {
+            "stage": 4,
+            "block": 1,
+            "load": [
+              0.5,
+              0.0,
+              0.5,
+              0.0
+            ],
+            "prob_mean": [
+              3.6881159188256003e-16,
+              1.6504288084739783e-17,
+              1.0,
+              9.032541387428451e-19
+            ],
+            "entropy": 8.003721891790185e-15
+          }
+        ],
+        "max_load": 0.5,
+        "load_cv": 0.9094650355797709,
+        "mean_entropy": 8.05826329815374e-07
+      }
+    }
+  ],
+  "train_seconds": 439.134,
+  "inference_ms_per_frame": 24.277,
+  "val": {
+    "frames": 334,
+    "cells": 3082820,
+    "nonzero_cells": 22111,
+    "prob_bce_mean": 0.033831,
+    "count_nll": 0.040414,
+    "count_mae": 0.031024,
+    "gamma_nll": 4.12422,
+    "intensity_mae": 6.552927
+  },
+  "test": {
+    "frames": 349,
+    "cells": 3221270,
+    "nonzero_cells": 92029,
+    "prob_bce_mean": 0.078627,
+    "count_nll": 0.13697,
+    "count_mae": 0.20273,
+    "gamma_nll": 17.706573,
+    "intensity_mae": 4.069356
+  },
+  "peak_gpu_allocated_mb": 5270.0,
+  "peak_gpu_reserved_mb": 5798.0,
+  "run_dir": "C:\\school\\lightening\\thunder\\data\\processed\\swin_m_runs\\swin_m__near__nb_gamma__seed2026",
+  "generated_at": "2027-01-01T23:24:15+08:00",
+  "note": "完整 swin_m + 27 通道上的辅助头单变量对照；test 只在训练结束后做最终报告；不写入正式 artifacts。"
+}

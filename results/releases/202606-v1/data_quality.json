@@ -1,0 +1,84 @@
+{
+  "dataset_id": "thunder-2km-202606-202606-v1",
+  "generated_at": "2026-12-31T11:03:12+08:00",
+  "version": "202606-v1",
+  "total_strokes": 378741,
+  "in_grid": 372914,
+  "missing_weather_fraction": 0.573564,
+  "gates": [
+    {
+      "gate": "G1_file_integrity",
+      "status": "pass",
+      "detail": "8 个 CSV 本地哈希/行数/字段基线；无官方哈希，已注明本地校验范围。"
+    },
+    {
+      "gate": "G2_scale_range",
+      "status": "pass",
+      "detail": "378,741 总条数；372,914 入格；缺测率 57.36%；30 个日期分区。"
+    },
+    {
+      "gate": "G3_reconciliation",
+      "status": "pass",
+      "detail": "CSV/Parquet/DuckDB 逐帧逐格 count 与 max_abs_ka 与格点场一致。"
+    },
+    {
+      "gate": "G4_split_discipline",
+      "status": "pass",
+      "detail": "PDF 暂定切分 1911/334/349；边界缓冲区 190 帧；test 未参与拟合/校准/选阈值。"
+    },
+    {
+      "gate": "G5_reproducibility",
+      "status": "pass",
+      "detail": "版本化产物 manifest 校验通过；脚本、配置、随机种子、指标均可复现。"
+    }
+  ],
+  "source_files": [
+    {
+      "path": "lightning_points_202606.csv",
+      "sha256": "ea22e9a145d85316b7d12692b74b370f084ec8649d41e92d73d7f0f73e9c4940",
+      "size_bytes": 37866030
+    },
+    {
+      "path": "weather_1h_2km.csv",
+      "sha256": "a06ed1fda35c85fe801618bbf37e2907d7c626f5756f918b21ce1aad4f5ddc54",
+      "size_bytes": 84338489
+    },
+    {
+      "path": "grid_2km.csv",
+      "sha256": "a39f50e2144284173a3958952766cb4f0d8260712223a98f86154f0d060c5d5d",
+      "size_bytes": 382070
+    },
+    {
+      "path": "faults.csv",
+      "sha256": "27de9ca36be21d1cdc2507c5960e33fe6478690db89f3301dda3bf99a1d3671a",
+      "size_bytes": 3801
+    },
+    {
+      "path": "lines.csv",
+      "sha256": "60687ed6a4d5d9b7fd5bb47bd8eccc45ada58e1ea3f7ecb41f46cc913c2daa82",
+      "size_bytes": 1242
+    },
+    {
+      "path": "towers.csv",
+      "sha256": "18921bd2ba6f5687bc841555d6038ce67e273a52af15f07ae3d6d010fd8ddf69",
+      "size_bytes": 295308
+    },
+    {
+      "path": "measures_library.csv",
+      "sha256": "92cbc334d4935b73e52b586afa2a7813000b0a61f5fcf8add02744fc5bb266a1",
+      "size_bytes": 3026
+    },
+    {
+      "path": "regulations_index.csv",
+      "sha256": "4ba81b526b368fe8e7e8a2db607805ff0637587c3ed69899fcd9e1eeca00c2d9",
+      "size_bytes": 1292
+    }
+  ],
+  "limitations": [
+    "原始数据包无官方 SHA256/脚本/NPZ/split；哈希与切分为 B 自建/暂定口径。",
+    "气象实况缺测 57.36%，使用训练段中位数 + 缺失标识；气象观测覆盖仅作陆地代理，不等同真实海陆边界。",
+    "杆塔 2,272 基仅落在 41 个 2 km 格点，格点概率不可解释为单塔定位。",
+    "23 条历史故障只用于描述与台账系数，不能推断年故障率或跳闸概率。",
+    "A 的 06-15 微批/迟到测试与 C 的四引擎性能/10×/50× 压测记录尚未接入时，M2 报告对应章节标注为待接入，不填造数值。"
+  ]
+}
