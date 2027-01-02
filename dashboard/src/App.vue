@@ -466,11 +466,20 @@ function formatRate(n: number | null | undefined) {
           :key="code"
           :href="'#/' + code"
           :class="{ on: mode === code }"
+          @click="assistant = false"
           ><component :is="icon" />{{ label }}</a
         >
       </nav>
       <div class="utilities">
-        <button class="ai" @click="openAssistant"><Sparkles />智能研判</button>
+        <button
+          type="button"
+          class="ai"
+          :class="{ active: assistant }"
+          :aria-pressed="assistant"
+          @click="assistant = !assistant"
+        >
+          <Sparkles />智能研判
+        </button>
         <button class="date" @click="about = true" title="数据来源和时间口径">
           <span>{{ day.replaceAll('-', ' / ') }}</span
           ><strong>{{ displayTime }}</strong>

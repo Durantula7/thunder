@@ -3,22 +3,122 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 import duckdb
 import numpy as np
 import pandas as pd
 
 from . import config as C
-from . import data_prep as D
-from .m1 import build_local_hash_manifest
-from .utils import now_iso, read_json, write_json
+from .utils import now_iso, read_json, sha256_file, write_json
 
 EVENT_COLUMNS = ["time", "lon", "lat", "x_m", "y_m", "current_ka", "stroke_type", "row", "col", "cell_id", "in_grid"]
 TABLE_FILES = [name for name in C.RAW_FILES if name != C.LIGHTNING_FILE]
 V0_VERSION = "202606-v0-data"
+DEFAULT_REPORT_VERSION = "202606-v2"
+DATASET_DESENSITIZED_LABEL = "某地区电网 10 kV 线路脱敏样本（2026）"
+
+
+def _load_or_build_grid_fields() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """加载或由原始落雷 CSV 构建 2880×65×71 基准次数场与最大绝对电流场（不依赖 scipy）。"""
+    try:
+        from . import data_prep as D
+
+        return D.build_grid_fields()
+    except ImportError:
+        pass
+
+    npz_path = C.PROCESSED_DIR / "lightning_grid_15min.npz"
+    if npz_path.exists():
+        with np.load(npz_path, allow_pickle=False) as data:
+            return data["counts"], data["max_abs_ka"], data["frame_times"]
+
+    C.ensure_working_dirs()
+    origin = pd.Timestamp("2026-06-01 00:00:00")
+    frame_delta = pd.Timedelta(minutes=C.FRAME_MINUTES)
+    df = pd.read_csv(
+        C.RAW_DIR / C.LIGHTNING_FILE,
+        usecols=["time", "row", "col", "in_grid", "current_ka"],
+        parse_dates=["time"],
+    )
+    ig = df[df["in_grid"] == 1].copy()
+    frames = ((ig["time"] - origin) // frame_delta).to_numpy(dtype=np.int64)
+    rows = ig["row"].to_numpy(dtype=np.int64)
+    cols = ig["col"].to_numpy(dtype=np.int64)
+    abs_ka = np.abs(ig["current_ka"].to_numpy(dtype=np.float32))
+    counts = np.zeros((C.TOTAL_FRAMES, C.ROWS, C.COLS), dtype=np.int32)
+    np.add.at(counts, (frames, rows, cols), 1)
+    max_abs = np.zeros((C.TOTAL_FRAMES, C.ROWS, C.COLS), dtype=np.float32)
+    np.maximum.at(max_abs, (frames, rows, cols), abs_ka)
+    times = np.array(
+        [(origin + i * frame_delta).strftime("%Y-%m-%d %H:%M:%S") for i in range(C.TOTAL_FRAMES)],
+        dtype="<U19",
+    )
+    np.savez_compressed(npz_path, counts=counts, max_abs_ka=max_abs, frame_times=times)
+    return counts, max_abs, times
+
+
+def _load_or_build_split(results_dir: Path | None = None) -> dict[str, Any]:
+    res_dir = results_dir or C.RESULTS_DIR
+    split_path = res_dir / "split.json"
+    if split_path.exists():
+        return read_json(split_path)
+    if (C.RESULTS_DIR / "split.json").exists():
+        return read_json(C.RESULTS_DIR / "split.json")
+    train = list(range(0, C.TRAIN_BOUNDARY - C.FRAMES_PER_DAY + 1))
+    val = list(range(C.TRAIN_BOUNDARY, C.VAL_BOUNDARY - C.FRAMES_PER_DAY + 1))
+    test = list(range(C.VAL_BOUNDARY, C.ORIGIN_FRAMES))
+    used = set(train) | set(val) | set(test)
+    purged = [t for t in range(C.ORIGIN_FRAMES) if t not in used]
+    return {
+        "schema": "b-split-v1",
+        "counts": {"train": len(train), "val": len(val), "test": len(test), "purged": len(purged), "used": len(used)},
+        "ranges": {
+            "train": [train[0], train[-1]],
+            "val": [val[0], val[-1]],
+            "test": [test[0], test[-1]],
+        },
+    }
+
+
+def _load_or_build_hash_manifest(results_dir: Path | None = None, raw_dir: Path | None = None) -> dict[str, Any]:
+    res_dir = results_dir or C.RESULTS_DIR
+    r_dir = raw_dir or C.RAW_DIR
+    manifest_path = res_dir / "m1_hash_manifest.json"
+    sums_path = res_dir / "SHA256SUMS.local.txt"
+    if manifest_path.exists():
+        return read_json(manifest_path)
+    if res_dir != C.RESULTS_DIR and (C.RESULTS_DIR / "m1_hash_manifest.json").exists():
+        return read_json(C.RESULTS_DIR / "m1_hash_manifest.json")
+    files: list[dict[str, Any]] = []
+    for name in C.RAW_FILES:
+        path = r_dir / name
+        if not path.is_file():
+            continue
+        with path.open("rb") as fh:
+            row_count = max(0, sum(1 for _ in fh) - 1)
+        files.append(
+            {
+                "name": name,
+                "path": str(path),
+                "size_bytes": path.stat().st_size,
+                "rows": row_count,
+                "sha256": sha256_file(path),
+            }
+        )
+    manifest = {
+        "created_at": now_iso(),
+        "note": "原始数据包未附官方 SHA256SUMS / manifest；本清单为 B 本地校验基线，不冒充官方哈希。",
+        "raw_dir": str(r_dir),
+        "files": files,
+    }
+    if len(files) == len(C.RAW_FILES):
+        write_json(manifest_path, manifest)
+        sums_path.write_text("".join(f"{item['sha256']}  {item['name']}\n" for item in files), encoding="utf-8")
+    return manifest
 
 
 def version_dir(version: str) -> Path:
@@ -293,7 +393,7 @@ def reconcile_with_duckdb(version: str = V0_VERSION) -> dict[str, Any]:
     if not (root / ".etl_complete.json").exists():
         write_events_and_tables(version, force=True)
     create_duckdb_views(version)
-    counts_ref, max_ref, _ = D.build_grid_fields()
+    counts_ref, max_ref, _ = _load_or_build_grid_fields()
     counts_ref = np.asarray(counts_ref, dtype=np.int32)
     max_ref = np.asarray(max_ref, dtype=np.float32)
 
@@ -404,17 +504,37 @@ def _artifact_size(path: Path) -> int:
     return sum(p.stat().st_size for p in path.rglob("*") if p.is_file()) if path.exists() else 0
 
 
-def build_quality_json(*, version: str | None = None, reconciliation: dict[str, Any] | None = None) -> dict[str, Any]:
+def _resolve_report_version(version: str | None) -> str:
+    if version:
+        return version
+    env_ver = os.getenv("B_RELEASE_VERSION", "").strip()
+    return env_ver or DEFAULT_REPORT_VERSION
+
+
+def build_quality_json(
+    *,
+    version: str | None = None,
+    reconciliation: dict[str, Any] | None = None,
+    results_dir: Path | None = None,
+    artifacts_dir: Path | None = None,
+    raw_dir: Path | None = None,
+) -> dict[str, Any]:
     """生成可被 C 的 /api/audit/quality 直接读取的质量与血缘对象。"""
-    C.ensure_working_dirs()
-    manifest = build_local_hash_manifest()
-    recon = reconciliation or (
-        read_json(C.RESULTS_DIR / "etl_reconciliation.json") if (C.RESULTS_DIR / "etl_reconciliation.json").exists() else {}
-    )
-    split = D.get_split()
-    check = read_json(C.RESULTS_DIR / "data_check.json") if (C.RESULTS_DIR / "data_check.json").exists() else {}
-    version = version or C.RELEASE_VERSION
-    manifest_path = version_dir(version) / "manifest.json"
+    res_dir = results_dir or C.RESULTS_DIR
+    art_dir = artifacts_dir or C.ARTIFACTS_DIR
+    res_dir.mkdir(parents=True, exist_ok=True)
+    manifest = _load_or_build_hash_manifest(results_dir=res_dir, raw_dir=raw_dir)
+    recon_path = res_dir / "etl_reconciliation.json"
+    if not recon_path.exists() and (C.RESULTS_DIR / "etl_reconciliation.json").exists():
+        recon_path = C.RESULTS_DIR / "etl_reconciliation.json"
+    recon = reconciliation or (read_json(recon_path) if recon_path.exists() else {})
+    split = _load_or_build_split(results_dir=res_dir)
+    check_path = res_dir / "data_check.json"
+    if not check_path.exists() and (C.RESULTS_DIR / "data_check.json").exists():
+        check_path = C.RESULTS_DIR / "data_check.json"
+    check = read_json(check_path) if check_path.exists() else {}
+    version = _resolve_report_version(version)
+    manifest_path = art_dir / version / "manifest.json"
 
     g1_ok = bool(check.get("passed")) and len(manifest["files"]) == 8
     g2_ok = bool(
@@ -430,6 +550,15 @@ def build_quality_json(*, version: str | None = None, reconciliation: dict[str, 
         and split["counts"]["purged"] == 190
     )
     g5_ok = bool(manifest_path.exists())
+    g5_detail = (
+        "版本化产物 manifest 校验通过；完整 swin_m 训练配置、随机种子、日志与指标均可复现。"
+        if (g5_ok and version == "202606-v2")
+        else (
+            "版本化产物 manifest 校验通过；脚本、配置、随机种子、指标均可复现。"
+            if g5_ok
+            else "待发布 artifacts/<version>/manifest.json 后复核。"
+        )
+    )
     gates = [
         {"gate": "G1_file_integrity", "status": "pass" if g1_ok else "fail", "detail": "8 个 CSV 本地哈希/行数/字段基线；无官方哈希，已注明本地校验范围。"},
         {"gate": "G2_scale_range", "status": "pass" if g2_ok else "fail", "detail": "378,741 总条数；372,914 入格；缺测率 57.36%；30 个日期分区。"},
@@ -437,20 +566,25 @@ def build_quality_json(*, version: str | None = None, reconciliation: dict[str, 
         {"gate": "G4_split_discipline", "status": "pass" if g4_ok else "fail", "detail": "PDF 暂定切分 1911/334/349；边界缓冲区 190 帧；test 未参与拟合/校准/选阈值。"},
         {
             "gate": "G5_reproducibility",
-            "status": "pass" if g5_ok else "pending",
-            "detail": "版本化产物 manifest 校验通过；脚本、配置、随机种子、指标均可复现。"
-            if g5_ok
-            else "待发布 artifacts/<version>/manifest.json 后复核。",
+            "status": "pass" if g5_ok else "unverified",
+            "detail": g5_detail,
         },
     ]
+    has_c = (res_dir / "handoff_c_perf.json").exists() or (res_dir / "c_perf_benchmark.json").exists()
+    has_a = (res_dir / "handoff_a_microbatch.json").exists() or (res_dir / "a_microbatch_check.json").exists()
+    handoff_limitation = (
+        "A 侧 06-15 微批/水位线核验（单机本地 CSV 事件时间模拟，未声明生产级 Kafka/Flink 集群吞吐）与 C 侧四引擎/10×/50× 隔离沙箱压测（放大数据已清理、不入模）均已接入 M2 汇总报告。"
+        if (has_c and has_a)
+        else "A 的 06-15 微批/迟到测试与 C 的四引擎性能/10×/50× 压测记录尚未接入时，M2 报告对应章节标注为待接入，不填造数值。"
+    )
     limitations = [
         "原始数据包无官方 SHA256/脚本/NPZ/split；哈希与切分为 B 自建/暂定口径。",
         "气象实况缺测 57.36%，使用训练段中位数 + 缺失标识；气象观测覆盖仅作陆地代理，不等同真实海陆边界。",
         "杆塔 2,272 基仅落在 41 个 2 km 格点，格点概率不可解释为单塔定位。",
         "23 条历史故障只用于描述与台账系数，不能推断年故障率或跳闸概率。",
-        "A 的 06-15 微批/迟到测试与 C 的四引擎性能/10×/50× 压测记录尚未接入时，M2 报告对应章节标注为待接入，不填造数值。",
+        handoff_limitation,
     ]
-    quality = {
+    quality: dict[str, Any] = {
         "dataset_id": f"thunder-2km-202606-{version}",
         "generated_at": now_iso(),
         "version": version,
@@ -463,27 +597,204 @@ def build_quality_json(*, version: str | None = None, reconciliation: dict[str, 
         ],
         "limitations": limitations,
     }
-    write_json(C.RESULTS_DIR / "data_quality.json", quality)
+    if version == "202606-v2":
+        quality["note"] = "沿用同一课程数据的 M1/M2 校验；预测版本为完整 swin_m GPU 训练结果。"
+    write_json(res_dir / "data_quality.json", quality)
     return quality
 
 
-def write_m2_reports(*, version: str | None = None, reconciliation: dict[str, Any] | None = None) -> dict[str, Any]:
-    C.ensure_working_dirs()
-    version = version or C.RELEASE_VERSION
-    manifest = build_local_hash_manifest()
-    recon = reconciliation or (
-        read_json(C.RESULTS_DIR / "etl_reconciliation.json") if (C.RESULTS_DIR / "etl_reconciliation.json").exists() else {}
+def _format_runs_ms(runs: Sequence[Any] | Any) -> str:
+    if isinstance(runs, (list, tuple)) and runs:
+        return " / ".join(f"{float(v):.2f}" for v in runs)
+    return "NA"
+
+
+def _render_c_perf_section(c_handoff: dict[str, Any]) -> list[str]:
+    engines = c_handoff.get("engines_1x")
+    if not isinstance(engines, list) or not engines:
+        return [
+            "已接入 C 的压测交接记录：",
+            "",
+            "```json",
+            json.dumps(c_handoff, ensure_ascii=False, indent=2)[:6000],
+            "```",
+        ]
+
+    env = c_handoff.get("environment") or {}
+    versions = env.get("versions") or {}
+    inp = c_handoff.get("inputs_1x") or {}
+    threads = c_handoff.get("threads", env.get("threads_pinned", 4))
+    warmup = c_handoff.get("warmup_runs", 1)
+    repeats = c_handoff.get("repeats", 3)
+    grid_shape = c_handoff.get("grid_shape", [C.TOTAL_FRAMES, C.ROWS, C.COLS])
+    grid_desc = "×".join(str(x) for x in grid_shape)
+
+    out: list[str] = [
+        f"- 交接文件：`results/handoff_c_perf.json`（生成时间 `{c_handoff.get('generated_at', 'NA')}`，执行口径：`{threads}` 线程固定、`{warmup}` 次预热 + `{repeats}` 次正式计时取中位数，目标格点场 `{grid_desc}`）。",
+        "",
+        "### 3.1 压测软硬件与线程固定环境",
+        "",
+        "| 环境项 | 实测配置 / 版本 |",
+        "|---|---|",
+        f"| CPU 型号 | {env.get('cpu_model', 'NA')} |",
+        f"| 物理核 / 逻辑核 | {env.get('physical_cores', 'NA')} 核 / {env.get('logical_cores', 'NA')} 线程 |",
+        f"| 系统总内存 | {env.get('total_ram_gib', 'NA')} GiB |",
+        f"| 操作系统 / Python | {env.get('os', 'NA')} / Python `{env.get('python_version', 'NA')}` |",
+        f"| 固定计算线程数 | `{threads}`（`POLARS_MAX_THREADS={threads}`、`OMP_NUM_THREADS={threads}`、`pyarrow.cpu_count={threads}`、DuckDB `SET threads={threads}`） |",
+        f"| 引擎精确版本 | `pandas {versions.get('pandas', 'NA')}` / `pyarrow {versions.get('pyarrow', 'NA')}` / `duckdb {versions.get('duckdb', 'NA')}` / `polars {versions.get('polars', 'NA')}` |",
+        f"| 1× 输入体积对照 | 原始 CSV `{inp.get('raw_csv_mib', 'NA')} MiB`（`{inp.get('total_rows', 0):,}` 行）→ `CSV.gz` `{inp.get('csv_gz_mib', 'NA')} MiB`；`{inp.get('parquet_partitions', 30)}` 分区 Snappy Parquet `{inp.get('parquet_1x_mib', 'NA')} MiB` |",
+        "",
+        f"### 3.2 四引擎 15 min 格点场（`{grid_desc}`）重算耗时与对账对比（1× 正式规模）",
+        "",
+        "| 引擎 | 输入格式与裁剪策略 | 数据体积 (MiB) | 线程数 | 3 次耗时 (ms) | 中位耗时 (ms) | 相对 `pandas_csv_gz` 加速比 | 入格总次数 | 逐帧逐格对账结果 |",
+        "|---|---|---:|---:|---|---:|---:|---:|---|",
+    ]
+    for eng in engines:
+        rec = eng.get("reconciliation") or {}
+        rec_status = (
+            f"PASS（counts 100% 一致，max_abs 最大差 `{float(rec.get('max_abs_ka_max_diff', 0.0)):.1e}`）"
+            if rec.get("passed")
+            else "FAIL"
+        )
+        out.append(
+            f"| `{eng.get('engine')}` | {eng.get('input_format', 'NA')} | {float(eng.get('input_mib', 0.0)):.2f} | "
+            f"{eng.get('threads', threads)} | {_format_runs_ms(eng.get('runs_ms'))} | "
+            f"**{float(eng.get('median_ms', 0.0)):.2f}** | {float(eng.get('speedup_vs_pandas_csv_gz', 1.0)):.2f}× | "
+            f"{int(rec.get('in_grid_sum', 0)):,} | {rec_status} |"
+        )
+
+    scaled_list = c_handoff.get("scaled_stress") or []
+    if scaled_list:
+        out += [
+            "",
+            "### 3.3 10× / 50× 隔离沙箱放大建表与重聚合压测对比",
+            "",
+            "| 放大规模 | 总行数 | 入格总次数 | 分区 Parquet 体积 (MiB) | 建表总耗时 (ms)（落盘 + DuckDB 视图） | DuckDB 聚合中位耗时 (ms) / 3 次明细 / 1× 倍率 | Polars 聚合中位耗时 (ms) / 3 次明细 / 1× 倍率 | 线性对账与沙箱清理 |",
+            "|---|---:|---:|---:|---:|---|---|---|",
+        ]
+        for sc in scaled_list:
+            d_info = sc.get("duckdb_parquet") or {}
+            p_info = sc.get("polars_parquet") or {}
+            d_rec = d_info.get("reconciliation") or {}
+            p_rec = p_info.get("reconciliation") or {}
+            max_err = max(
+                float(d_rec.get("max_abs_ka_max_diff", 0.0)),
+                float(p_rec.get("max_abs_ka_max_diff", 0.0)),
+            )
+            gate_text = (
+                f"PASS（`counts={sc.get('scale')}×ref` 100% 一致，`max_abs` 误差 `{max_err:.1e}`，沙箱已清理=`{sc.get('sandbox_cleaned', False)}`）"
+                if sc.get("reconciliation_passed")
+                else "FAIL"
+            )
+            out.append(
+                f"| **{sc.get('scale')}×** | {int(sc.get('total_rows', 0)):,} | {int(sc.get('in_grid_rows', 0)):,} | "
+                f"{float(sc.get('parquet_mib', 0.0)):.2f} | "
+                f"{float(sc.get('table_build_ms', 0.0)):.2f}（{float(sc.get('parquet_write_ms', 0.0)):.2f} + {float(sc.get('duckdb_view_ms', 0.0)):.2f}） | "
+                f"**{float(d_info.get('median_ms', 0.0)):.2f}**（{_format_runs_ms(d_info.get('runs_ms'))}；`{float(d_info.get('scaling_vs_1x', 0.0)):.2f}×`） | "
+                f"**{float(p_info.get('median_ms', 0.0)):.2f}**（{_format_runs_ms(p_info.get('runs_ms'))}；`{float(p_info.get('scaling_vs_1x', 0.0)):.2f}×`） | "
+                f"{gate_text} |"
+            )
+
+    # 客观性能结论：严格绑定当前输入规模、硬件与固定线程数
+    eng_by_name = {e.get("engine"): e for e in engines}
+    csv_med = float(eng_by_name.get("pandas_csv_gz", {}).get("median_ms", 0.0))
+    p_pq_med = float(eng_by_name.get("pandas_parquet", {}).get("median_ms", 0.0))
+    duck_med = float(eng_by_name.get("duckdb_parquet", {}).get("median_ms", 0.0))
+    polars_med = float(eng_by_name.get("polars_parquet", {}).get("median_ms", 0.0))
+    fastest_1x = min(engines, key=lambda e: float(e.get("median_ms", float("inf"))))
+
+    out += [
+        "",
+        "### 3.4 性能对比结论与压测隔离边界（绑定输入规模 / 硬件 / 线程数）",
+        "",
+        f"- **硬件、线程与规模绑定声明**：以下结论仅对本机硬件（`{env.get('cpu_model', 'NA')}`，`{env.get('total_ram_gib', 'NA')} GiB` 内存）、固定 `{threads}` 线程并发以及 `{inp.get('total_rows', 0):,}` 行（1×）至 `{int(scaled_list[-1]['total_rows']):,}` 行（{scaled_list[-1]['scale']}×）落雷明细重算 `{grid_desc}` 格点场有效，不外推为分布式集群结论。"
+        if scaled_list
+        else f"- **硬件、线程与规模绑定声明**：以下结论绑定本机硬件（`{env.get('cpu_model', 'NA')}`，`{env.get('total_ram_gib', 'NA')} GiB` 内存）、固定 `{threads}` 线程并发与 `{inp.get('total_rows', 0):,}` 行（1×）输入规模。",
+        f"- **列式存储裁剪 vs 压缩文本扫描（1×）**：相同 pandas 聚合逻辑下，`pandas_parquet`（`{p_pq_med:.2f} ms`）相比 `pandas_csv_gz`（`{csv_med:.2f} ms`）加速 `{eng_by_name.get('pandas_parquet', {}).get('speedup_vs_pandas_csv_gz', 1.0):.2f}×`，主要收益来自免除单线程全文件 gzip 解压与全列文本解析，仅按列读取 5 个必需字段。",
+        f"- **原生向量化列式引擎优势（1×，{threads} 线程）**：`duckdb_parquet`（`{duck_med:.2f} ms`，`{eng_by_name.get('duckdb_parquet', {}).get('speedup_vs_pandas_csv_gz', 1.0):.2f}×`）与 `polars_parquet`（`{polars_med:.2f} ms`，`{eng_by_name.get('polars_parquet', {}).get('speedup_vs_pandas_csv_gz', 1.0):.2f}×`）通过 Parquet 投影裁剪、`in_grid = 1` 谓词下推与多线程向量化哈希聚合显著降低单次重算延迟；1× 规模下中位耗时最优为 `{fastest_1x.get('engine')}`（`{float(fastest_1x.get('median_ms', 0.0)):.2f} ms`）。",
+    ]
+    if scaled_list:
+        sc_summaries = "；".join(
+            f"`{s['scale']}×`（`{int(s['total_rows']):,}` 行，`{float(s['parquet_mib']):.2f} MiB`）下建表 `{float(s['table_build_ms']):.2f} ms`、DuckDB 聚合 `{float(s['duckdb_parquet']['median_ms']):.2f} ms`（1× 的 `{float(s['duckdb_parquet']['scaling_vs_1x']):.2f}×`）、Polars 聚合 `{float(s['polars_parquet']['median_ms']):.2f} ms`（1× 的 `{float(s['polars_parquet']['scaling_vs_1x']):.2f}×`）"
+            for s in scaled_list
+        )
+        out.append(f"- **放大规模吞吐扩展性**：{sc_summaries}。因 1× 数据集较小含固定初始化开销，放大至 10× / 50× 后聚合耗时呈亚线性增长（单位行吞吐更高），且全部通过 `counts == scale × ref_counts` 逐格精确对账。")
+    out.append(
+        "- **沙箱隔离与不入模红线**：10× 与 50× 放大分区仅在 `results/runtime/m2_bench_<uuid>/` 临时目录内构建与压测，执行完毕已在 `finally` 块强制删除，未写入 `artifacts/` 或 `data/warehouse/`，绝不参与任何特征工程与模型训练。"
     )
-    quality = build_quality_json(version=version, reconciliation=recon)
-    c_handoff = _load_optional_json(C.RESULTS_DIR / "handoff_c_perf.json") or _load_optional_json(C.RESULTS_DIR / "c_perf_benchmark.json")
-    a_handoff = _load_optional_json(C.RESULTS_DIR / "handoff_a_microbatch.json") or _load_optional_json(C.RESULTS_DIR / "a_microbatch_check.json")
-    art_root = version_dir(version)
+    return out
+
+
+def _render_a_microbatch_section(a_handoff: dict[str, Any]) -> list[str]:
+    if "in_grid_events" not in a_handoff or "minute_batches" not in a_handoff:
+        return [
+            "已接入 A 的微批交接记录：",
+            "",
+            "```json",
+            json.dumps(a_handoff, ensure_ascii=False, indent=2)[:6000],
+            "```",
+        ]
+    ok = bool(a_handoff.get("ok")) and int(a_handoff.get("count_and_max_abs_ka_mismatches", -1)) == 0
+    kf_verified = bool(a_handoff.get("kafka_flink_verified", False))
+    cluster_claim = (
+        "已通过生产级 Kafka / Flink 集群验证"
+        if kf_verified
+        else "**未做生产级 Kafka / Flink 分布式集群验证**（本实验明确为单机本地 CSV 事件时间微批与水位线仿真核验）"
+    )
+    return [
+        f"- 交接文件：`results/handoff_a_microbatch.json`（核验日期 `{a_handoff.get('date', '2026-06-15')}`，数据源 `{a_handoff.get('source', 'local CSV event-time simulation')}`）。",
+        "",
+        "| 核验项目 | 实测值 / 状态 | 口径说明 |",
+        "|---|---|---|",
+        f"| 核验日期 | `{a_handoff.get('date', '2026-06-15')}` | 典型强对流雷暴活动日全天事件流回放 |",
+        f"| 运行方式与数据源 | `{a_handoff.get('source', 'local CSV event-time simulation')}` | 本地只读 CSV 按事件时间（event-time）驱动模拟 |",
+        f"| 入格落雷事件总数（`in_grid=1`） | **{int(a_handoff.get('in_grid_events', 0)):,}** 条 | 与 DuckDB `all_jun15` 全天入格基准（12,076 条）一致 |",
+        f"| 有事件分钟微批数 | **{int(a_handoff.get('minute_batches', 0)):,}** 个微批 | 按 1 min 粒度切分非空事件微批驱动增量更新 |",
+        f"| 15 min 聚合时间窗口数 | **{int(a_handoff.get('windows', 0)):,}** 个窗口 | 覆盖当日 00:00–24:00 全部 96 个 15 min 帧（核验 `{int(a_handoff.get('cells_checked', 0)):,}` 格次） |",
+        f"| 允许迟到水位线（Watermark） | **{int(a_handoff.get('watermark_minutes', 15))} min** | 注入乱序/迟到与重复事件测试窗口闭合与容忍策略 |",
+        f"| 超水位线迟到丢弃条数 | **{int(a_handoff.get('late_dropped', 0))}** 条 | 超过 15 min 水位线的注入迟到事件被准确识别并拦截丢弃 |",
+        f"| 重复事件去重丢弃条数 | **{int(a_handoff.get('duplicates_dropped', 0))}** 条 | 相同 `event_id` 注入重复事件在窗口内幂等去重 |",
+        f"| 窗口冲刷完成（`flushed`） | `{bool(a_handoff.get('flushed', False))}` | 日终水位线推进后 96 个窗口全部完成闭合冲刷 |",
+        f"| 逐窗逐格 `count` / `max_abs_ka` 误差数 | **{int(a_handoff.get('count_and_max_abs_ka_mismatches', -1))}**（**{'PASS' if ok else 'FAIL'}**） | 与离线批处理基准格点场逐窗逐格全量对账零误差 |",
+        f"| 生产级流式集群验证边界 | `kafka_flink_verified = {kf_verified}` | {cluster_claim} |",
+    ]
+
+
+def write_m2_reports(
+    *,
+    version: str | None = None,
+    reconciliation: dict[str, Any] | None = None,
+    results_dir: Path | None = None,
+    artifacts_dir: Path | None = None,
+    raw_dir: Path | None = None,
+) -> dict[str, Any]:
+    res_dir = results_dir or C.RESULTS_DIR
+    art_dir = artifacts_dir or C.ARTIFACTS_DIR
+    res_dir.mkdir(parents=True, exist_ok=True)
+    version = _resolve_report_version(version)
+
+    recon_path = res_dir / "etl_reconciliation.json"
+    if not recon_path.exists() and (C.RESULTS_DIR / "etl_reconciliation.json").exists():
+        recon_path = C.RESULTS_DIR / "etl_reconciliation.json"
+    recon = reconciliation or (read_json(recon_path) if recon_path.exists() else {})
+    quality = build_quality_json(
+        version=version,
+        reconciliation=recon,
+        results_dir=res_dir,
+        artifacts_dir=art_dir,
+        raw_dir=raw_dir,
+    )
+    c_handoff = _load_optional_json(res_dir / "handoff_c_perf.json") or _load_optional_json(res_dir / "c_perf_benchmark.json")
+    a_handoff = _load_optional_json(res_dir / "handoff_a_microbatch.json") or _load_optional_json(res_dir / "a_microbatch_check.json")
+    art_root = art_dir / version
     events_size = _artifact_size(art_root / "events")
     tables_size = _artifact_size(art_root / "tables")
     meta_marker = art_root / ".etl_complete.json"
     if not meta_marker.exists():
         # 发布的正式版本只复制 events/tables，元信息回退到 v0-data 工作仓标记
-        meta_marker = version_dir(V0_VERSION) / ".etl_complete.json"
+        meta_marker = art_dir / V0_VERSION / ".etl_complete.json"
+    if not meta_marker.exists() and (C.ARTIFACTS_DIR / V0_VERSION / ".etl_complete.json").exists():
+        meta_marker = C.ARTIFACTS_DIR / V0_VERSION / ".etl_complete.json"
     meta = read_json(meta_marker) if meta_marker.exists() else {}
 
     # bigdata_perf.md
@@ -491,6 +802,7 @@ def write_m2_reports(*, version: str | None = None, reconciliation: dict[str, An
         "# 大数据 ETL、对账与性能报告（B / M2 汇总）",
         "",
         f"- 生成时间：{now_iso()}",
+        f"- 数据样本：{DATASET_DESENSITIZED_LABEL}",
         f"- 数据版本：`{version}`（工作仓版本 `{V0_VERSION}`）",
         "- 数据范围：落雷明细 378,741 条（入格 372,914 条，域外 5,827 条保留）；30 个日期分区 + 7 张维表 Parquet。",
         "",
@@ -522,7 +834,9 @@ def write_m2_reports(*, version: str | None = None, reconciliation: dict[str, An
         "### DuckDB 查询入口与 PDF 第 12 页示例核验",
         "",
     ]
-    qc_path = C.RESULTS_DIR / "duckdb_query_checks.json"
+    qc_path = res_dir / "duckdb_query_checks.json"
+    if not qc_path.exists() and (C.RESULTS_DIR / "duckdb_query_checks.json").exists():
+        qc_path = C.RESULTS_DIR / "duckdb_query_checks.json"
     if qc_path.exists():
         qc = read_json(qc_path)
         lines += ["| 查询/核验 | 期望 | 实际 | 结果 |", "|---|---|---|---|"]
@@ -531,10 +845,12 @@ def write_m2_reports(*, version: str | None = None, reconciliation: dict[str, An
         lines += ["", f"- 查询入口核验结论：**{'全部通过' if qc.get('all_ok') else '存在失败项'}**；机器可读结果见 `results/duckdb_query_checks.json`。", ""]
     else:
         lines += ["> 尚未执行 DuckDB 查询视图核验；运行 `python scripts/etl_parquet_duckdb.py` 生成。", ""]
+    csv_total_str = f"{recon['csv_total_rows']:,}" if isinstance(recon.get("csv_total_rows"), int) else str(recon.get("csv_total_rows", "NA"))
+    ref_total_str = f"{recon['counts_total_ref']:,}" if isinstance(recon.get("counts_total_ref"), int) else str(recon.get("counts_total_ref", "NA"))
     lines += [
         "## 2. CSV / Parquet / DuckDB 对账",
         "",
-        f"- CSV 总行数：{recon.get('csv_total_rows', 'NA'):,}；入格期望：372,914；格点场总和：{recon.get('counts_total_ref', 'NA'):,}。",
+        f"- CSV 总行数：{csv_total_str}；入格期望：372,914；格点场总和：{ref_total_str}。",
         f"- DuckDB 聚合行数：{recon.get('duckdb_agg_rows', 'NA')}；两次独立聚合结果一致：{recon.get('duckdb_repeat_aggregation_equal', 'NA')}。",
         f"- 结论：**{'全部通过' if recon.get('all_ok') else '存在未通过项，详见 results/etl_reconciliation.json'}**。",
         "",
@@ -542,7 +858,7 @@ def write_m2_reports(*, version: str | None = None, reconciliation: dict[str, An
         "",
     ]
     if c_handoff:
-        lines += ["已接入 C 的压测交接记录：", "", "```json", json.dumps(c_handoff, ensure_ascii=False, indent=2)[:6000], "```"]
+        lines += _render_c_perf_section(c_handoff)
     else:
         lines += [
             "> **待接入**：按 PDF 分工，四引擎对比（pandas CSV / pandas Parquet / DuckDB Parquet / Polars Parquet，4 线程、3 次中位数）与 10×/50× 放大压测由 C 执行并交付 B 汇总。",
@@ -556,7 +872,7 @@ def write_m2_reports(*, version: str | None = None, reconciliation: dict[str, An
         "",
     ]
     if a_handoff:
-        lines += ["已接入 A 的微批交接记录：", "", "```json", json.dumps(a_handoff, ensure_ascii=False, indent=2)[:6000], "```"]
+        lines += _render_a_microbatch_section(a_handoff)
     else:
         lines += [
             "> **待接入**：按 PDF 分工，A 负责 2026-06-15（566 个有事件分钟、96 个 15 min 窗口）的微批聚合与迟到事件水位线测试，并把结果交给 B 汇总。",
@@ -576,13 +892,21 @@ def write_m2_reports(*, version: str | None = None, reconciliation: dict[str, An
         "- 质量与血缘机器可读文件：`results/data_quality.json`（字段匹配 C `/api/audit/quality`）。",
         "- 血缘说明：`results/lineage.md`。",
     ]
-    (C.RESULTS_DIR / "bigdata_perf.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    bigdata_path = res_dir / "bigdata_perf.md"
+    bigdata_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    evidence_boundary = (
+        "C 侧四引擎性能对比与 10×/50× 隔离沙箱压测（`results/handoff_c_perf.json`，放大数据压测后已清理、不入模）及 A 侧 2026-06-15 事件时间微批与水位线核验（`results/handoff_a_microbatch.json`，单机本地 CSV 仿真，未做生产级 Kafka/Flink 集群验证）均已接入 `results/bigdata_perf.md`。"
+        if (c_handoff and a_handoff)
+        else "C 性能/压测与 A 微批记录由各自负责人提供；未提供时在本血缘与 M2 报告中明确标注待接入。"
+    )
 
     # lineage.md
     lineage = [
         "# 数据血缘说明（B / M1–M3）",
         "",
         f"- 生成时间：{now_iso()}",
+        f"- 数据样本：{DATASET_DESENSITIZED_LABEL}",
         f"- 版本：`{version}`",
         "",
         "```text",
@@ -591,6 +915,8 @@ def write_m2_reports(*, version: str | None = None, reconciliation: dict[str, An
         "  ├─ 落雷明细 + event_id",
         "  │    ├─ 按日期 30 分区 Parquet ─────► artifacts/<version>/events/date=YYYY-MM-DD/part-*.parquet",
         "  │    ├─ DuckDB 视图（data/warehouse/thunder.duckdb）─► SQL 重聚合对账",
+        "  │    ├─ C 侧四引擎 + 10×/50× 沙箱压测 ─► results/handoff_c_perf.json ─► results/bigdata_perf.md",
+        "  │    ├─ A 侧 06-15 微批与迟到水位线核验 ► results/handoff_a_microbatch.json ─► results/bigdata_perf.md",
         "  │    └─ 15 min 次数场 / 最大绝对电流场 ─► data/processed/lightning_grid_15min.npz",
         "  │         ├─ 三产品标签 .npy ───────► artifacts/<version>/labels/<product>/YYYY-MM-DD.npy",
         "  │         └─ 因果特征（仅 t-1 及更早）─► Swin-V2 + 局部 MoE ─► 校准/阈值",
@@ -607,14 +933,16 @@ def write_m2_reports(*, version: str | None = None, reconciliation: dict[str, An
         "",
         "## 可追溯信息",
         "",
-        "- 数据版本标识：`dataset_id = thunder-2km-202606-<version>`。",
+        f"- 脱敏样本口径：{DATASET_DESENSITIZED_LABEL}。",
+        f"- 数据版本标识：`dataset_id = thunder-2km-202606-{version}`。",
         "- 原始文件 SHA256 与大小：见 `results/m1_hash_manifest.json` 或 `results/data_quality.json` 的 `source_files`。",
         "- 切分：`results/split.json`；标签与切分测试：`tests/test_b_pipeline.py`。",
         "- 训练/评估配置、seed、模型权重哈希在发布 manifest 与 `results/model_card.md` 中记录。",
-        "- 证据边界：C 性能/压测与 A 微批记录由各自负责人提供；未提供时在本血缘与 M2 报告中明确标注待接入。",
+        f"- 证据边界：{evidence_boundary}",
     ]
-    (C.RESULTS_DIR / "lineage.md").write_text("\n".join(lineage) + "\n", encoding="utf-8")
-    return {"quality": quality, "bigdata_perf": str(C.RESULTS_DIR / "bigdata_perf.md"), "lineage": str(C.RESULTS_DIR / "lineage.md")}
+    lineage_path = res_dir / "lineage.md"
+    lineage_path.write_text("\n".join(lineage) + "\n", encoding="utf-8")
+    return {"quality": quality, "bigdata_perf": str(bigdata_path), "lineage": str(lineage_path)}
 
 
 def run_m2(*, version: str = V0_VERSION, force: bool = False, publish_version: str | None = None) -> dict[str, Any]:

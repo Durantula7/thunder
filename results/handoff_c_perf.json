@@ -1,0 +1,285 @@
+{
+  "schema": "c-m2-perf-v1",
+  "generated_at": "2027-01-02T21:08:38+08:00",
+  "dataset": "某地区电网 10 kV 线路脱敏样本（2026）",
+  "version": "202606-v2",
+  "grid_shape": [
+    2880,
+    65,
+    71
+  ],
+  "frame_minutes": 15,
+  "origin": "2026-06-01 00:00:00",
+  "threads": 4,
+  "warmup_runs": 1,
+  "repeats": 3,
+  "environment": {
+    "cpu_model": "13th Gen Intel(R) Core(TM) i9-13900HX",
+    "physical_cores": 24,
+    "logical_cores": 32,
+    "total_ram_gib": 31.81,
+    "os": "Windows 10 (10.0.26100)",
+    "python_version": "3.11.18",
+    "threads_pinned": 4,
+    "thread_settings": {
+      "POLARS_MAX_THREADS": "4",
+      "OMP_NUM_THREADS": "4",
+      "pyarrow_cpu_count": 4,
+      "polars_thread_pool_size": 4,
+      "duckdb_threads": 4
+    },
+    "versions": {
+      "numpy": "2.4.6",
+      "pandas": "2.3.3",
+      "pyarrow": "22.0.0",
+      "duckdb": "2.0.1",
+      "polars": "1.44.2"
+    }
+  },
+  "inputs_1x": {
+    "total_rows": 378741,
+    "in_grid_rows": 372914,
+    "out_grid_rows": 5827,
+    "raw_csv_bytes": 37866030,
+    "raw_csv_mib": 36.11,
+    "csv_gz_bytes": 10763330,
+    "csv_gz_mib": 10.26,
+    "parquet_1x_bytes": 19790272,
+    "parquet_1x_mib": 18.87,
+    "parquet_partitions": 30,
+    "parquet_source": "artifacts/202606-v2/events"
+  },
+  "engines_1x": [
+    {
+      "engine": "pandas_csv_gz",
+      "label": "pandas CSV.gz",
+      "input_format": "CSV.gz（单文件流式解压 + 5 列裁剪）",
+      "input_bytes": 10763330,
+      "input_mib": 10.26,
+      "threads": 4,
+      "warmup_ms": [
+        793.455
+      ],
+      "runs_ms": [
+        534.477,
+        618.706,
+        668.261
+      ],
+      "median_ms": 618.706,
+      "reconciliation": {
+        "in_grid_sum": 372914,
+        "expected_in_grid_sum": 372914,
+        "counts_exact_match": true,
+        "max_abs_ka_max_diff": 0.0,
+        "max_abs_ka_tol": 1e-05,
+        "passed": true
+      },
+      "speedup_vs_pandas_csv_gz": 1.0
+    },
+    {
+      "engine": "pandas_parquet",
+      "label": "pandas Parquet",
+      "input_format": "Parquet（30 日期分区 + PyArrow 5 列裁剪）",
+      "input_bytes": 19790272,
+      "input_mib": 18.87,
+      "threads": 4,
+      "warmup_ms": [
+        263.655
+      ],
+      "runs_ms": [
+        223.861,
+        213.865,
+        235.496
+      ],
+      "median_ms": 223.861,
+      "reconciliation": {
+        "in_grid_sum": 372914,
+        "expected_in_grid_sum": 372914,
+        "counts_exact_match": true,
+        "max_abs_ka_max_diff": 0.0,
+        "max_abs_ka_tol": 1e-05,
+        "passed": true
+      },
+      "speedup_vs_pandas_csv_gz": 2.76
+    },
+    {
+      "engine": "duckdb_parquet",
+      "label": "DuckDB Parquet",
+      "input_format": "Parquet（30 Hive 分区 + 列裁剪 + WHERE 下推 SQL）",
+      "input_bytes": 19790272,
+      "input_mib": 18.87,
+      "threads": 4,
+      "warmup_ms": [
+        99.176
+      ],
+      "runs_ms": [
+        74.54,
+        73.123,
+        75.954
+      ],
+      "median_ms": 74.54,
+      "reconciliation": {
+        "in_grid_sum": 372914,
+        "expected_in_grid_sum": 372914,
+        "counts_exact_match": true,
+        "max_abs_ka_max_diff": 0.0,
+        "max_abs_ka_tol": 1e-05,
+        "passed": true
+      },
+      "speedup_vs_pandas_csv_gz": 8.3
+    },
+    {
+      "engine": "polars_parquet",
+      "label": "Polars Parquet",
+      "input_format": "Parquet（30 Hive 分区 + Lazy scan 列裁剪 + 谓词下推）",
+      "input_bytes": 19790272,
+      "input_mib": 18.87,
+      "threads": 4,
+      "warmup_ms": [
+        79.409
+      ],
+      "runs_ms": [
+        65.786,
+        63.09,
+        67.142
+      ],
+      "median_ms": 65.786,
+      "reconciliation": {
+        "in_grid_sum": 372914,
+        "expected_in_grid_sum": 372914,
+        "counts_exact_match": true,
+        "max_abs_ka_max_diff": 0.0,
+        "max_abs_ka_tol": 1e-05,
+        "passed": true
+      },
+      "speedup_vs_pandas_csv_gz": 9.4
+    }
+  ],
+  "reconciliation_1x": {
+    "all_engines_passed": true,
+    "pairwise_counts_identical": true,
+    "pairwise_max_abs_diff": 0.0,
+    "official_npz_verified": false,
+    "expected_in_grid_strokes": 372914
+  },
+  "scaled_stress": [
+    {
+      "scale": 10,
+      "total_rows": 3787410,
+      "expected_total_rows": 3787410,
+      "in_grid_rows": 3729140,
+      "expected_in_grid_rows": 3729140,
+      "partitions": 30,
+      "parquet_bytes": 87770420,
+      "parquet_mib": 83.7,
+      "parquet_write_ms": 1602.643,
+      "duckdb_view_ms": 170.72,
+      "table_build_ms": 1773.363,
+      "threads": 4,
+      "duckdb_parquet": {
+        "warmup_ms": [
+          187.212
+        ],
+        "runs_ms": [
+          173.368,
+          180.22,
+          176.79
+        ],
+        "median_ms": 176.79,
+        "scaling_vs_1x": 2.37,
+        "reconciliation": {
+          "in_grid_sum": 3729140,
+          "expected_in_grid_sum": 3729140,
+          "counts_exact_match": true,
+          "max_abs_ka_max_diff": 0.0,
+          "max_abs_ka_tol": 1e-05,
+          "passed": true
+        }
+      },
+      "polars_parquet": {
+        "warmup_ms": [
+          343.185
+        ],
+        "runs_ms": [
+          310.973,
+          313.215,
+          372.734
+        ],
+        "median_ms": 313.215,
+        "scaling_vs_1x": 4.76,
+        "reconciliation": {
+          "in_grid_sum": 3729140,
+          "expected_in_grid_sum": 3729140,
+          "counts_exact_match": true,
+          "max_abs_ka_max_diff": 0.0,
+          "max_abs_ka_tol": 1e-05,
+          "passed": true
+        }
+      },
+      "reconciliation_passed": true,
+      "sandbox_cleaned": true
+    },
+    {
+      "scale": 50,
+      "total_rows": 18937050,
+      "expected_total_rows": 18937050,
+      "in_grid_rows": 18645700,
+      "expected_in_grid_rows": 18645700,
+      "partitions": 30,
+      "parquet_bytes": 408568187,
+      "parquet_mib": 389.64,
+      "parquet_write_ms": 6439.539,
+      "duckdb_view_ms": 119.227,
+      "table_build_ms": 6558.766,
+      "threads": 4,
+      "duckdb_parquet": {
+        "warmup_ms": [
+          555.434
+        ],
+        "runs_ms": [
+          531.197,
+          518.145,
+          523.858
+        ],
+        "median_ms": 523.858,
+        "scaling_vs_1x": 7.03,
+        "reconciliation": {
+          "in_grid_sum": 18645700,
+          "expected_in_grid_sum": 18645700,
+          "counts_exact_match": true,
+          "max_abs_ka_max_diff": 0.0,
+          "max_abs_ka_tol": 1e-05,
+          "passed": true
+        }
+      },
+      "polars_parquet": {
+        "warmup_ms": [
+          1562.529
+        ],
+        "runs_ms": [
+          1471.322,
+          1586.683,
+          1522.115
+        ],
+        "median_ms": 1522.115,
+        "scaling_vs_1x": 23.14,
+        "reconciliation": {
+          "in_grid_sum": 18645700,
+          "expected_in_grid_sum": 18645700,
+          "counts_exact_match": true,
+          "max_abs_ka_max_diff": 0.0,
+          "max_abs_ka_tol": 1e-05,
+          "passed": true
+        }
+      },
+      "reconciliation_passed": true,
+      "sandbox_cleaned": true
+    }
+  ],
+  "sandbox": {
+    "sandbox_root": "results/runtime",
+    "cleaned": true,
+    "note": "放大压测数据仅在 results/runtime/m2_bench_<uuid>/ 隔离沙箱内生成与核验，执行完毕立即清理，严禁写入 artifacts/ 或 data/warehouse/，不参与建模。"
+  },
+  "all_ok": true
+}

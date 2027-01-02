@@ -15,6 +15,13 @@ from thunder.exceptions import DataNotReadyError, ThunderError
 from thunder.grid_utils import HEAD_COUNTS
 
 
+def _close_memmap(array: np.ndarray | None) -> None:
+    if isinstance(array, np.memmap):
+        mm = getattr(array, "_mmap", None)
+        if mm is not None:
+            mm.close()
+
+
 @dataclass(frozen=True)
 class ProductDay:
     metadata: dict
@@ -32,6 +39,10 @@ class ProductDay:
             return array is not None and signature(Path(array.filename)) == stamp
         except OSError:
             return False
+
+    def close(self) -> None:
+        _close_memmap(self.predictions)
+        _close_memmap(self.labels)
 
 
 def _array(path, shape, dtype):
@@ -72,13 +83,19 @@ def _day(root: Path, item: dict, fixture: bool):
     shape = (len(frames), k, 65, 71)
     suffix = Path(product) / f"{day}.npy"
     predictions, pred_stamp = _array(root / "predictions" / suffix, shape, np.float32)
-    for block in range(0, len(frames), 8):
-        data = predictions[block : block + 8]
-        require(0 <= data.min() and data.max() <= 1, "预测概率包含非有限数或越界值。")
+    try:
+        for block in range(0, len(frames), 8):
+            data = predictions[block : block + 8]
+            require(0 <= data.min() and data.max() <= 1, "预测概率包含非有限数或越界值。")
+    except Exception:
+        _close_memmap(predictions)
+        raise
+    labels = None
     try:
         labels, label_stamp = _array(root / "labels" / suffix, shape, np.uint8)
         valid_rows = frozenset(np.flatnonzero(labels.max(axis=(1, 2, 3)) <= 1).tolist())
     except (OSError, ValueError, EOFError, ThunderError, TypeError, BadZipFile, OverflowError):
+        _close_memmap(labels)
         labels, label_stamp, valid_rows = None, None, frozenset()
     metadata = {
         key: item[key]
@@ -94,24 +111,36 @@ class ArrayIndex:
         self.models = {}
         if manifest is None:
             return
-        for item in manifest["products"]:
-            product = item["product"]
-            key = (product, item["date"])
-            require(key not in self.days, "产品日期条目重复。")
-            day = self.days[key] = _day(root, item, fixture)
-            model = (item["model_version"], day.methods, item["thresholds"])
-            require(
-                self.models.setdefault(product, model) == model, "同一产品的模型、校准方法或阈值跨日不一致。"
-            )
-            meta = manifest.get("model_versions", {}).get(product)
-            if meta is not None:
+        try:
+            for item in manifest["products"]:
+                product = item["product"]
+                key = (product, item["date"])
+                require(key not in self.days, "产品日期条目重复。")
+                day = self.days[key] = _day(root, item, fixture)
+                model = (item["model_version"], day.methods, item["thresholds"])
                 require(
-                    model == (meta["model_version"], tuple(meta["calibration_methods"]), meta["thresholds"]),
-                    "产品发布记录与模型索引不一致。",
+                    self.models.setdefault(product, model) == model,
+                    "同一产品的模型、校准方法或阈值跨日不一致。",
                 )
-            for i, frame in enumerate(item["frame_ids"]):
-                self.rows[product, frame] = (day, i)
-        require(self.days and (fixture or len(self.days) == 87), "正式包须覆盖三个产品各 29 日。")
+                meta = manifest.get("model_versions", {}).get(product)
+                if meta is not None:
+                    require(
+                        model == (meta["model_version"], tuple(meta["calibration_methods"]), meta["thresholds"]),
+                        "产品发布记录与模型索引不一致。",
+                    )
+                for i, frame in enumerate(item["frame_ids"]):
+                    self.rows[product, frame] = (day, i)
+            require(self.days and (fixture or len(self.days) == 87), "正式包须覆盖三个产品各 29 日。")
+        except Exception:
+            self.close()
+            raise
+
+    def close(self) -> None:
+        self.rows.clear()
+        days = list(self.days.values())
+        self.days.clear()
+        for day in days:
+            day.close()
 
     @property
     def complete_labels(self):

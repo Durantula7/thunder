@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 import time
 from collections.abc import Iterator
@@ -41,6 +42,49 @@ def missing() -> ThunderError:
 def check_version(expected: str | None, actual: str) -> None:
     if expected is not None and expected != actual:
         raise conflict("VERSION_CHANGED", "数据已切版，请刷新后确认查询条件。")
+
+
+_CLAUSE_SPLIT_RE = re.compile(r"[。！？!?；;\n，,]+")
+
+
+def _clean_whitespace(raw: str) -> str:
+    return re.sub(r"\s+", " ", raw).strip()
+
+
+def _derive_session_title(message: str) -> str:
+    from thunder.agent.multi.memory import scrub_user_message
+
+    cleaned = _clean_whitespace(scrub_user_message(message or "")).strip(" ，。！？；：、,.!?;:")
+    if not cleaned:
+        return "新研判会话"
+    if len(cleaned) <= 22:
+        return cleaned
+    first_clause = _CLAUSE_SPLIT_RE.split(cleaned, maxsplit=1)[0].strip(" ，。！？；：、,.!?;:")
+    if 6 <= len(first_clause) <= 22:
+        return first_clause
+    return cleaned[:21].rstrip() + "…"
+
+
+def _derive_preview_text(message: str) -> str:
+    from thunder.agent.multi.memory import scrub_user_message
+
+    cleaned = _clean_whitespace(scrub_user_message(message or ""))
+    if len(cleaned) <= 60:
+        return cleaned
+    return cleaned[:59].rstrip() + "…"
+
+
+def _derive_report_title(report: dict) -> str:
+    ft = str(report.get("frame_time") or "")[:16].replace("T", " ")
+    return f"预警报告 {ft}".strip()[:22]
+
+
+def _derive_report_preview(report: dict) -> str:
+    ft = str(report.get("frame_time") or "")[:16].replace("T", " ")
+    product = report.get("product") or ""
+    head = report.get("head")
+    suffix = f"（{product}/{head}）" if product and head is not None else ""
+    return f"预警报告 {ft}{suffix}".strip()[:60]
 
 
 @dataclass(frozen=True)
@@ -119,7 +163,7 @@ class AgentStore:
         expected: str | None = None,
     ) -> Lease | dict:
         """A completed response wins over a later change to the active version."""
-        client = payload.get("client_message_id") if operation == "chat" else None
+        client = payload.get("client_message_id") if operation in ("chat", "chatStream") else None
         scope = session_id if operation != "createSession" else ""
         digest = hashlib.sha256(dump([scope, operation, payload, expected]).encode()).hexdigest()
         token, created = uuid4().hex, stamp()
@@ -194,10 +238,37 @@ class AgentStore:
             )
             state = json.loads(row["state_json"])
             if row["context_version"] != version:
-                state = {
-                    "confirmed": state.get("confirmed", {}),
-                    "context_version": version,
-                }
+                if "schema_version" not in state:
+                    state = {
+                        "confirmed": state.get("confirmed", {}),
+                        "context_version": version,
+                    }
+                else:
+                    anchors = dict(state.get("anchors") or {})
+                    pending_neg = anchors.get("pending_negotiation")
+                    if isinstance(pending_neg, dict) and pending_neg.get("version") not in (None, version):
+                        anchors["pending_negotiation"] = None
+                    state = {
+                        "schema_version": state.get("schema_version", 2),
+                        "context_version": version,
+                        "confirmed": state.get("confirmed", {}),
+                        "anchors": anchors,
+                        "blackboard": {
+                            "version": version,
+                            "frame_id": None,
+                            "focus_lines": [],
+                            "top_ranked_lines": [],
+                            "bottom_ranked_line": None,
+                            "lines_by_level": {"red": [], "orange": [], "yellow": [], "blue": []},
+                            "line_levels": {},
+                            "hot_cells": [],
+                            "last_report_id": None,
+                        },
+                        "dialogue_digest": state.get(
+                            "dialogue_digest",
+                            {"rolling_summary": "", "recent_turns": []},
+                        ),
+                    }
             return Lease(
                 request_id,
                 session_id,
@@ -252,13 +323,26 @@ class AgentStore:
         elapsed_ms: float,
         message: str | None = None,
         business_key: tuple | None = None,
+        principal_id: str = "default",
+        episodes: list[dict] | None = None,
+        memory_ops: list[dict] | None = None,
+        recalled_memory_ids: list[str] | None = None,
     ) -> dict:
         """Publish a validated turn and its optional draft at one commit point."""
+        from thunder.agent.multi.memory import scrub_user_message, validate_memory_ops
+
         sid = lease.session_id
         chat = result.get("chat")
         report = result.get("draft")
         created = stamp()
         records = [(trace_id, i, str(c.get("call_id", i)), dump(c)) for i, c in enumerate(result["calls"])]
+        ep_list = episodes if episodes is not None else (result.get("episodes") or [])
+        raw_ops = memory_ops if memory_ops is not None else (result.get("memory_ops") or [])
+        safe_ops = validate_memory_ops(raw_ops) if raw_ops else []
+        used_ids = recalled_memory_ids if recalled_memory_ids is not None else (
+            (chat or {}).get("memories_used") or result.get("memories_used") or []
+        )
+        principal = (principal_id or "default").strip() or "default"
         original = None
         with self._transaction(deadline=deadline) as db:
             self._assert_lease(db, lease, deadline)
@@ -273,7 +357,7 @@ class AgentStore:
                     else:
                         self._complete(db, lease.request_id, original)
                         db.execute(
-                            "UPDATE sessions SET active_request_id=NULL WHERE session_id=?",
+                            "UPDATE sessions SET active_request_id=NULL,deleted_at=NULL WHERE session_id=?",
                             (sid,),
                         )
                         return original
@@ -331,12 +415,134 @@ class AgentStore:
                         created,
                     ),
                 )
+            for ep in ep_list:
+                if not isinstance(ep, dict):
+                    continue
+                summary_text = scrub_user_message(str(ep.get("summary_text") or "")).strip()
+                if not summary_text:
+                    continue
+                ep_principal = (str(ep.get("principal_id") or principal)).strip() or "default"
+                db.execute(
+                    """INSERT INTO memory_episodes(
+                           episode_id, principal_id, session_id, turn_start, turn_end,
+                           data_version, time_anchor, line_ids_json, summary_text,
+                           source_trace_id, created_at
+                       ) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+                    (
+                        str(ep.get("episode_id") or uuid4().hex),
+                        ep_principal,
+                        sid,
+                        int(ep.get("turn_start", lease.revision + 1)),
+                        int(ep.get("turn_end", lease.revision + 1)),
+                        str(ep.get("data_version") or lease.version),
+                        ep.get("time_anchor"),
+                        dump(list(ep.get("line_ids") or [])),
+                        summary_text,
+                        trace_id,
+                        str(ep.get("created_at") or created),
+                    ),
+                )
+            for op in safe_ops:
+                new_id = uuid4().hex
+                existing = db.execute(
+                    """SELECT memory_id FROM memory_long_term
+                       WHERE principal_id=? AND kind=? AND topic_key=? AND status='active'""",
+                    (principal, op["kind"], op["topic_key"]),
+                ).fetchone()
+                if existing:
+                    db.execute(
+                        "UPDATE memory_long_term SET status='superseded', updated_at=? WHERE memory_id=?",
+                        (created, existing["memory_id"]),
+                    )
+                db.execute(
+                    """INSERT INTO memory_long_term(
+                           memory_id, principal_id, kind, topic_key, content, line_ids_json,
+                           importance, status, superseded_by, source_session_id, source_trace_id,
+                           hit_count, last_accessed_at, created_at, updated_at
+                       ) VALUES (?,?,?,?,?,?,?,'active',NULL,?,?,0,NULL,?,?)""",
+                    (
+                        new_id,
+                        principal,
+                        op["kind"],
+                        op["topic_key"],
+                        op["content"],
+                        dump(op["line_ids"]),
+                        int(op["importance"]),
+                        sid,
+                        trace_id,
+                        created,
+                        created,
+                    ),
+                )
+                if existing:
+                    db.execute(
+                        "UPDATE memory_long_term SET superseded_by=? WHERE memory_id=?",
+                        (new_id, existing["memory_id"]),
+                    )
+            for mid in dict.fromkeys(str(x) for x in used_ids if x):
+                db.execute(
+                    """UPDATE memory_long_term
+                       SET hit_count=hit_count+1, last_accessed_at=?
+                       WHERE memory_id=? AND principal_id=? AND status='active'""",
+                    (created, mid, principal),
+                )
             self._assert_lease(db, lease, deadline)
+            sess_row = db.execute(
+                """SELECT title, preview_text, latest_report_id
+                   FROM sessions WHERE session_id=?""",
+                (sid,),
+            ).fetchone()
+            cur_title = (sess_row["title"] or "").strip() if sess_row else ""
+            if not cur_title:
+                if chat and message:
+                    cur_title = _derive_session_title(message)
+                elif report:
+                    cur_title = _derive_report_title(report)
+            if chat and message:
+                new_preview = _derive_preview_text(message)
+            elif report:
+                new_preview = _derive_report_preview(report)
+            else:
+                new_preview = (sess_row["preview_text"] or "") if sess_row else ""
+            new_turn_count = db.execute(
+                "SELECT count(*) FROM messages WHERE session_id=?", (sid,)
+            ).fetchone()[0]
+            new_report_count = db.execute(
+                "SELECT count(*) FROM reports WHERE session_id=?", (sid,)
+            ).fetchone()[0]
+            new_latest_report_id = (
+                report["report_id"]
+                if (report and report.get("report_id"))
+                else (sess_row["latest_report_id"] if sess_row else None)
+            )
             state = result["state"] if chat else lease.state
             db.execute(
-                """UPDATE sessions SET revision=revision+1,context_version=?,state_json=?,
-                       active_request_id=NULL,updated_at=? WHERE session_id=?""",
-                (lease.version, dump(state), created, sid),
+                """UPDATE sessions
+                   SET revision=revision+1,
+                       context_version=?,
+                       state_json=?,
+                       active_request_id=NULL,
+                       operator_id=?,
+                       title=?,
+                       preview_text=?,
+                       turn_count=?,
+                       report_count=?,
+                       latest_report_id=?,
+                       deleted_at=NULL,
+                       updated_at=?
+                   WHERE session_id=?""",
+                (
+                    lease.version,
+                    dump(state),
+                    principal,
+                    cur_title,
+                    new_preview,
+                    new_turn_count,
+                    new_report_count,
+                    new_latest_report_id,
+                    created,
+                    sid,
+                ),
             )
             answer = chat or report
             self._complete(db, lease.request_id, answer)
@@ -401,24 +607,32 @@ class AgentStore:
     def page(self, sid: str, offset: int, limit: int, *, history: bool):
         table = "messages" if history else "reports"
         with self._transaction(write=False) as db:
-            if history and not db.execute("SELECT 1 FROM sessions WHERE session_id=?", (sid,)).fetchone():
+            if history and not db.execute(
+                "SELECT 1 FROM sessions WHERE session_id=? AND deleted_at IS NULL", (sid,)
+            ).fetchone():
                 raise missing()
             total = db.execute(f"SELECT count(*) FROM {table} WHERE session_id=?", (sid,)).fetchone()[0]
             if history:
                 rows = db.execute(
-                    """SELECT message_id,message,created_at,response_json FROM messages
-                      WHERE session_id=? ORDER BY turn_no LIMIT ? OFFSET ?""",
+                    """SELECT m.message_id, m.message, m.created_at, m.response_json, t.steps_json
+                       FROM messages m
+                       LEFT JOIN traces t ON m.session_id = t.session_id AND m.trace_id = t.trace_id
+                       WHERE m.session_id=?
+                       ORDER BY m.turn_no
+                       LIMIT ? OFFSET ?""",
                     (sid, limit, offset),
                 )
-                items = [
-                    {
+                items = []
+                for r in rows:
+                    turn_item = {
                         "message_id": r[0],
                         "message": r[1],
                         "created_at": r[2],
                         "response": json.loads(r[3]),
                     }
-                    for r in rows
-                ]
+                    if r[4] is not None:
+                        turn_item["trace_steps"] = json.loads(r[4])
+                    items.append(turn_item)
             else:
                 rows = db.execute(
                     """SELECT report_id,version,created_at,frame_time,frame_id,product,head,
@@ -429,3 +643,269 @@ class AgentStore:
                 items = [dict(r) for r in rows]
             end = offset + len(items)
             return {"items": items, "total": total, "next_offset": end if end < total else None}
+
+    @staticmethod
+    def _format_session_row(row: sqlite3.Row) -> dict:
+        return {
+            "session_id": row["session_id"],
+            "title": row["title"],
+            "preview_text": row["preview_text"],
+            "turn_count": int(row["turn_count"]),
+            "report_count": int(row["report_count"]),
+            "latest_report_id": row["latest_report_id"],
+            "pinned": bool(row["pinned"]),
+            "context_version": row["context_version"],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+        }
+
+    def list_sessions(
+        self,
+        principal_id: str = "default",
+        *,
+        q: str = "",
+        offset: int = 0,
+        limit: int = 50,
+    ) -> dict:
+        principal = (principal_id or "default").strip() or "default"
+        needle = (q or "").strip()
+        safe_offset = max(0, int(offset))
+        safe_limit = max(1, min(200, int(limit)))
+        where = (
+            "operator_id=? AND deleted_at IS NULL AND (turn_count > 0 OR report_count > 0)"
+        )
+        params: list = [principal]
+        if needle:
+            where += (
+                " AND INSTR(LOWER(title || ' ' || preview_text || ' ' || session_id), LOWER(?)) > 0"
+            )
+            params.append(needle)
+        with self._transaction(write=False) as db:
+            total = db.execute(
+                f"SELECT count(*) FROM sessions WHERE {where}",
+                params,
+            ).fetchone()[0]
+            rows = db.execute(
+                f"""SELECT session_id, title, preview_text, turn_count, report_count,
+                           latest_report_id, pinned, context_version, created_at, updated_at
+                    FROM sessions
+                    WHERE {where}
+                    ORDER BY pinned DESC, updated_at DESC, session_id DESC
+                    LIMIT ? OFFSET ?""",
+                [*params, safe_limit, safe_offset],
+            ).fetchall()
+        items = [self._format_session_row(r) for r in rows]
+        end = safe_offset + len(items)
+        return {"items": items, "total": total, "next_offset": end if end < total else None}
+
+    def update_session(
+        self,
+        session_id: str,
+        principal_id: str = "default",
+        *,
+        title: str | None = None,
+        pinned: bool | None = None,
+    ) -> dict:
+        principal = (principal_id or "default").strip() or "default"
+        with self._transaction() as db:
+            row = db.execute(
+                """SELECT session_id, title, preview_text, turn_count, report_count,
+                          latest_report_id, pinned, context_version, created_at, updated_at
+                   FROM sessions
+                   WHERE session_id=? AND operator_id=? AND deleted_at IS NULL""",
+                (session_id, principal),
+            ).fetchone()
+            if row is None:
+                raise missing()
+            updates: list[str] = []
+            values: list = []
+            if title is not None:
+                updates.append("title=?")
+                values.append(_clean_whitespace(title)[:80])
+            if pinned is not None:
+                updates.append("pinned=?")
+                values.append(1 if pinned else 0)
+            if updates:
+                db.execute(
+                    f"UPDATE sessions SET {', '.join(updates)} WHERE session_id=? AND operator_id=?",
+                    [*values, session_id, principal],
+                )
+                row = db.execute(
+                    """SELECT session_id, title, preview_text, turn_count, report_count,
+                              latest_report_id, pinned, context_version, created_at, updated_at
+                       FROM sessions
+                       WHERE session_id=? AND operator_id=? AND deleted_at IS NULL""",
+                    (session_id, principal),
+                ).fetchone()
+            return self._format_session_row(row)
+
+    def delete_session(self, session_id: str, principal_id: str = "default") -> dict:
+        principal = (principal_id or "default").strip() or "default"
+        now_iso = stamp()
+        with self._transaction() as db:
+            changed = db.execute(
+                """UPDATE sessions
+                   SET deleted_at=?
+                   WHERE session_id=? AND operator_id=? AND deleted_at IS NULL""",
+                (now_iso, session_id, principal),
+            ).rowcount
+        return {"session_id": session_id, "deleted": bool(changed > 0)}
+
+    @staticmethod
+    def _format_ltm_row(row: sqlite3.Row) -> dict:
+        return {
+            "memory_id": row["memory_id"],
+            "kind": row["kind"],
+            "topic_key": row["topic_key"],
+            "content": row["content"],
+            "line_ids": json.loads(row["line_ids_json"]),
+            "importance": row["importance"],
+            "updated_at": row["updated_at"],
+        }
+
+    @staticmethod
+    def _format_episode_row(row: sqlite3.Row) -> dict:
+        return {
+            "episode_id": row["episode_id"],
+            "session_id": row["session_id"],
+            "turn_start": row["turn_start"],
+            "turn_end": row["turn_end"],
+            "data_version": row["data_version"],
+            "time_anchor": row["time_anchor"],
+            "line_ids": json.loads(row["line_ids_json"]),
+            "summary_text": row["summary_text"],
+            "created_at": row["created_at"],
+        }
+
+    def recall_memories(
+        self,
+        principal_id: str = "default",
+        *,
+        line_ids: list[str] | None = None,
+        query_text: str = "",
+        limit_ltm: int = 6,
+        limit_episodes: int = 3,
+    ) -> dict:
+        """Relevance-gated recall of active L4 long-term memories and L3 episodic summaries (<=600 tokens)."""
+        from thunder.agent.multi.memory import extract_line_ids
+
+        principal = (principal_id or "default").strip() or "default"
+        target_lines = set(line_ids or []) | set(extract_line_ids(query_text))
+        tokens = [t for t in query_text.strip().split() if len(t) >= 2]
+        char_budget = 1200
+        used_chars = 0
+
+        with self._transaction(write=False) as db:
+            ltm_rows = db.execute(
+                """SELECT memory_id, kind, topic_key, content, line_ids_json, importance, updated_at
+                   FROM memory_long_term
+                   WHERE principal_id=? AND status='active'
+                   ORDER BY importance DESC, updated_at DESC
+                   LIMIT 200""",
+                (principal,),
+            ).fetchall()
+            ep_rows = db.execute(
+                """SELECT episode_id, session_id, turn_start, turn_end, data_version,
+                          time_anchor, line_ids_json, summary_text, created_at
+                   FROM memory_episodes
+                   WHERE principal_id=?
+                   ORDER BY created_at DESC
+                   LIMIT 100""",
+                (principal,),
+            ).fetchall()
+
+        scored_ltm: list[tuple[float, str, dict]] = []
+        for row in ltm_rows:
+            item = self._format_ltm_row(row)
+            row_lines = set(item["line_ids"])
+            score = float(item["importance"]) * 2.0
+            if item["kind"] == "watchlist":
+                score += 2.5
+            elif item["kind"] == "preference":
+                score += 2.0
+            if target_lines and row_lines:
+                overlap = len(target_lines & row_lines)
+                score += 10.0 * overlap if overlap else (-1.5 if item["kind"] == "domain_note" else 0.0)
+            if tokens and any(tok in item["content"] or tok in item["topic_key"] for tok in tokens):
+                score += 3.0
+            scored_ltm.append((score, item["updated_at"], item))
+
+        scored_ltm.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        selected_ltm: list[dict] = []
+        for _, _, item in scored_ltm:
+            if len(selected_ltm) >= max(0, limit_ltm):
+                break
+            cost = len(item["content"]) + len(item["topic_key"]) + 16
+            if selected_ltm and used_chars + cost > char_budget:
+                continue
+            selected_ltm.append(item)
+            used_chars += cost
+
+        scored_eps: list[tuple[float, str, dict]] = []
+        for idx, row in enumerate(ep_rows):
+            ep = self._format_episode_row(row)
+            ep_lines = set(ep["line_ids"])
+            score = max(0.0, 2.0 - idx * 0.05)
+            if target_lines and ep_lines:
+                score += 10.0 * len(target_lines & ep_lines)
+            if tokens and any(tok in ep["summary_text"] for tok in tokens):
+                score += 3.0
+            scored_eps.append((score, ep["created_at"], ep))
+
+        scored_eps.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        selected_eps: list[dict] = []
+        for _, _, ep in scored_eps:
+            if len(selected_eps) >= max(0, limit_episodes):
+                break
+            cost = len(ep["summary_text"]) + 48
+            if (selected_ltm or selected_eps) and used_chars + cost > char_budget:
+                continue
+            selected_eps.append(ep)
+            used_chars += cost
+
+        return {
+            "principal_id": principal,
+            "long_term": selected_ltm,
+            "episodes": selected_eps,
+        }
+
+    def list_memories(self, principal_id: str = "default", *, limit: int = 50) -> dict:
+        """List active L4 long-term memories and recent L3 episodic summaries for the Memory Center."""
+        principal = (principal_id or "default").strip() or "default"
+        cap = max(1, min(200, int(limit)))
+        ep_cap = min(cap, 20)
+        with self._transaction(write=False) as db:
+            ltm_rows = db.execute(
+                """SELECT memory_id, kind, topic_key, content, line_ids_json, importance, updated_at
+                   FROM memory_long_term
+                   WHERE principal_id=? AND status='active'
+                   ORDER BY importance DESC, updated_at DESC
+                   LIMIT ?""",
+                (principal, cap),
+            ).fetchall()
+            ep_rows = db.execute(
+                """SELECT episode_id, session_id, turn_start, turn_end, data_version,
+                          time_anchor, line_ids_json, summary_text, created_at
+                   FROM memory_episodes
+                   WHERE principal_id=?
+                   ORDER BY created_at DESC
+                   LIMIT ?""",
+                (principal, ep_cap),
+            ).fetchall()
+        return {
+            "items": [self._format_ltm_row(r) for r in ltm_rows],
+            "episodes": [self._format_episode_row(r) for r in ep_rows],
+        }
+
+    def delete_memory(self, memory_id: str, principal_id: str = "default") -> dict:
+        """Soft-delete an active L4 memory item (Right-to-be-Forgotten)."""
+        principal = (principal_id or "default").strip() or "default"
+        now_iso = stamp()
+        with self._transaction() as db:
+            changed = db.execute(
+                """UPDATE memory_long_term
+                   SET status='deleted', updated_at=?
+                   WHERE memory_id=? AND principal_id=? AND status='active'""",
+                (now_iso, memory_id, principal),
+            ).rowcount
+        return {"memory_id": memory_id, "deleted": bool(changed > 0)}

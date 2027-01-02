@@ -14,8 +14,33 @@ from thunder.storage.sqlite import AgentStore
 from . import settings
 
 log = logging.getLogger("uvicorn.error")
-HISTORY = ("createSession", "listMessages", "getTrace", "listReports", "getReport")
+HISTORY = (
+    "createSession",
+    "listSessions",
+    "updateSession",
+    "deleteSession",
+    "listMessages",
+    "getTrace",
+    "listReports",
+    "getReport",
+    "listMemories",
+    "deleteMemory",
+)
 REPLAY = ("replay", "getReplayStatus")
+_LIGHTWEIGHT_OPS = frozenset(
+    {
+        "getHealth",
+        "getMeta",
+        "getCapabilities",
+        "getAvailability",
+        "getLineFaults",
+        "findMeasures",
+        "getRegulation",
+        "getQuality",
+        "getMetrics",
+        "listExperiments",
+    }
+)
 
 
 def busy():
@@ -46,21 +71,23 @@ class BoundQueries:
         if self._store:
             self.features.extend(HISTORY)
             if self.planner != "unavailable":
-                self.features.append("chat")
+                self.features.extend(("chat", "chatStream"))
             if state.reporter and "getForecast" in self.features:
-                self.features.append("createReport")
+                self.features.extend(("createReport", "createReportStream"))
         self.features = sorted(set(self.features))
 
     def report_for_key(self, key):
         return self._store.report_for_key(self._session, key) if self._store and self._session else None
 
     def call(self, operation, **kwargs):
-        if not self._slots.acquire(blocking=False):
+        use_slot = operation not in _LIGHTWEIGHT_OPS
+        if use_slot and not self._slots.acquire(blocking=False):
             raise busy()
         try:
             data = self._queries.call(operation, **{**kwargs, "request_id": self._request_id})
         finally:
-            self._slots.release()
+            if use_slot:
+                self._slots.release()
         if operation == "getMeta":
             return dict(
                 data,

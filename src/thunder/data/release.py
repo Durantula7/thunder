@@ -56,7 +56,7 @@ class Paths:
     @classmethod
     def environment(cls):
         root = Path(os.getenv("THUNDER_ARTIFACTS_DIR", "artifacts")).resolve()
-        selected = Path(os.getenv("LIGHTNING_RELEASE", str(root / "202606-v1")))
+        selected = Path(os.getenv("LIGHTNING_RELEASE", str(root / "202606-v2")))
         if "THUNDER_ARTIFACTS_DIR" not in os.environ and selected.parent != Path("."):
             root = selected.resolve().parent
         if selected.parent != Path(".") and selected.resolve().parent != root:
@@ -95,8 +95,11 @@ class ReleaseSnapshot:
     def close(self):
         if self.store:
             self.store.close()
-        self.arrays.days.clear()
-        self.arrays.rows.clear()
+        if hasattr(self.arrays, "close"):
+            self.arrays.close()
+        else:
+            self.arrays.days.clear()
+            self.arrays.rows.clear()
 
 
 def raw_snapshot(paths, issues):
@@ -132,7 +135,8 @@ def candidate(paths: Paths, version: str, expected=None, *, full=False):
         info = read_json(manifest)
         fixture = info.get("synthetic") is True
         require(
-            not fixture or (paths.allow_fixture and version != "202606-v1"), "仅在显式测试环境接收合成包。"
+            not fixture or (paths.allow_fixture and version not in ("202606-v1", "202606-v2")),
+            "仅在显式测试环境接收合成包。",
         )
         require(
             info["schema"] == "v1"
@@ -153,11 +157,16 @@ def candidate(paths: Paths, version: str, expected=None, *, full=False):
         known = paths.runtime / "versions" / f"{version}.json"
         require(not known.is_file() or read_json(known)["fingerprint"] == fp, "拒绝同一版号的不同发布内容。")
         arrays = ArrayIndex(root, info, fixture)
-        require(not full or arrays.complete_labels, "标签缺失或非法，保留当前版本。")
-        audit = load_audit(paths, info, arrays, fp)
-        store = ObservationStore(root, paths.runtime, csv=False, fixture=fixture)
+        try:
+            require(not full or arrays.complete_labels, "标签缺失或非法，保留当前版本。")
+            audit = load_audit(paths, info, arrays, fp)
+            store = ObservationStore(root, paths.runtime, csv=False, fixture=fixture)
+        except Exception:
+            arrays.close()
+            raise
         if any(signature(p) != stamps[p] for p in files):
             store.close()
+            arrays.close()
             require(False, "候选发布在校验时发生变化。")
         return ReleaseSnapshot("fixture" if fixture else "release", version, fp, store, arrays, audit)
     except ThunderError:

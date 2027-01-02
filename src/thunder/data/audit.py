@@ -14,6 +14,7 @@ from thunder.exceptions import DataNotReadyError, ThunderError
 from thunder.grid_utils import HEAD_COUNTS, check_head
 from thunder.risk_rules import verification_metrics
 
+PROJECT = Path(__file__).resolve().parents[3]
 _FILES = ("data_quality.json", "metrics.json", "experiments.json", "split.json")
 _GATES = (
     "G1_file_integrity",
@@ -231,7 +232,29 @@ def bind_audit(paths, snapshot, source):
         "source": str(source),
         "files": hashes,
     }
+    if source.is_relative_to(PROJECT):
+        record["relative_source"] = source.relative_to(PROJECT).as_posix()
     write_atomic(_binding(paths, snapshot.version), record)
+
+
+def _read_verified(directory: Path, hashes: dict) -> dict:
+    try:
+        if not directory.is_dir():
+            return {}
+    except _ERRORS:
+        return {}
+    values = {}
+    for name in _FILES:
+        try:
+            item = directory / name
+            stamp = hashes[name]
+            if item.is_file() and digest(item) == stamp:
+                data = read_json(item)
+                if digest(item) == stamp:
+                    values[name] = data
+        except _ERRORS:
+            continue
+    return values
 
 
 def load_audit(paths, info, arrays, fp):
@@ -239,19 +262,35 @@ def load_audit(paths, info, arrays, fp):
         record = read_json(_binding(paths, info["version"]))
         if record["fingerprint"] != fp or record["version"] != info["version"] or info.get("synthetic"):
             return {}
-        source = Path(record["source"])
-        values = {}
-        for name in _FILES:
+        hashes = record["files"]
+        primary_dir = Path(record["source"])
+        primary_values = _read_verified(primary_dir, hashes)
+        if len(primary_values) == len(_FILES):
+            return _adapt(primary_values, info, arrays, False)
+        partial = _adapt(primary_values, info, arrays, False) if primary_values else {}
+        if partial:
+            return partial
+
+        candidates: list[Path] = []
+        rel = record.get("relative_source")
+        if isinstance(rel, str) and rel:
+            rel_dir = (PROJECT / rel).resolve()
+            if rel_dir.is_relative_to(PROJECT):
+                candidates.append(rel_dir)
+        candidates.extend([paths.audit, paths.audit / "releases" / info["version"]])
+        seen: set[Path] = set()
+        for candidate_dir in candidates:
             try:
-                item = source / name
-                stamp = record["files"][name]
-                if digest(item) == stamp:
-                    data = read_json(item)
-                    if digest(item) == stamp:
-                        values[name] = data
+                resolved = candidate_dir.resolve()
             except _ERRORS:
                 continue
-        return _adapt(values, info, arrays, False)
+            if resolved in seen:
+                continue
+            seen.add(resolved)
+            values = _read_verified(resolved, hashes)
+            if len(values) == len(_FILES):
+                return _adapt(values, info, arrays, False)
+        return {}
     except _ERRORS:
         return {}
 
