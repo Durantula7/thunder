@@ -1,21 +1,16 @@
 {
   "schema": "ppt5-count-intensity-v1",
-  "generated_at": "2026-12-31T10:59:41+08:00",
+  "release": "202606-v2",
+  "generated_at": "2027-01-02T08:20:59+08:00",
   "ok": true,
   "meta": {
     "fit_split": "train",
-    "train_frames": 1911,
-    "train_cells_heads": 17638530,
+    "empty_bins": 0,
     "max_train_count": 487,
     "frac_n_ge_1": 0.036159,
     "frac_n_ge_2": 0.018444,
-    "dfl_empty_bins": 0,
-    "count_weight": 0.2,
-    "gamma_weight": 0.05,
-    "gamma_aux_weight": 0.02,
-    "moe_aux_weight": 0.01,
     "max_edge": 400.0,
-    "clipped_fraction": 2.77800927855099e-06
+    "n_bins": 33
   },
   "runs": [
     {
@@ -25,20 +20,20 @@
         2026,
         42
       ],
-      "test_count_nll_mean": 0.1397,
-      "test_count_nll_std": 0.0003,
-      "test_count_mae_mean": 0.6701,
-      "test_count_mae_std": 0.0673,
-      "test_gamma_nll_mean": 17.7571,
-      "test_gamma_nll_std": 0.1323,
-      "test_intensity_mae_mean": 3.747,
-      "test_intensity_mae_std": 0.0627,
-      "val_count_nll_mean": 0.0492,
+      "test_count_nll_mean": 0.1374,
+      "test_count_nll_std": 0.0008,
+      "test_count_mae_mean": 0.3998,
+      "test_count_mae_std": 0.0555,
+      "test_gamma_nll_mean": 17.6541,
+      "test_gamma_nll_std": 0.1384,
+      "test_intensity_mae_mean": 4.0676,
+      "test_intensity_mae_std": 0.013,
+      "val_count_nll_mean": 0.0428,
       "params": [
-        425724,
-        425724
+        71550326,
+        71550326
       ],
-      "train_seconds_mean": 68.29
+      "train_seconds_mean": 277.7
     },
     {
       "variant": "nb_gamma",
@@ -47,28 +42,28 @@
         2026,
         42
       ],
-      "test_count_nll_mean": 0.1482,
+      "test_count_nll_mean": 0.1368,
       "test_count_nll_std": 0.0001,
-      "test_count_mae_mean": 0.2685,
-      "test_count_mae_std": 0.0608,
-      "test_gamma_nll_mean": 17.8677,
-      "test_gamma_nll_std": 0.0429,
-      "test_intensity_mae_mean": 3.6933,
-      "test_intensity_mae_std": 0.0069,
-      "val_count_nll_mean": 0.0501,
+      "test_count_mae_mean": 0.2053,
+      "test_count_mae_std": 0.0026,
+      "test_gamma_nll_mean": 17.6627,
+      "test_gamma_nll_std": 0.0439,
+      "test_intensity_mae_mean": 4.0614,
+      "test_intensity_mae_std": 0.0079,
+      "val_count_nll_mean": 0.0404,
       "params": [
-        424174,
-        424174
+        71546296,
+        71546296
       ],
-      "train_seconds_mean": 99.98
+      "train_seconds_mean": 434.87
     }
   ],
   "raw_run_ids": [
-    "near__dfl_gamma__seed2026",
-    "near__dfl_gamma__seed42",
-    "near__nb_gamma__seed2026",
-    "near__nb_gamma__seed42"
+    "swin_m__near__dfl_gamma__seed2026",
+    "swin_m__near__dfl_gamma__seed42",
+    "swin_m__near__nb_gamma__seed2026",
+    "swin_m__near__nb_gamma__seed42"
   ],
-  "conclusion": "test 次数 NLL：DFL 0.1397±0.0003，NB 0.1482±0.0001；次数 MAE：DFL 0.6701±0.0673，NB 0.2685±0.0608。",
-  "note": "同主干、同数据、同切分、同预算；仅次数头损失不同（DFL vs NB）；Gamma 强度头与目标相同。test 只做最终报告。"
+  "conclusion": "test 次数 NLL：DFL 0.1374±0.0008，NB 0.1368±0.0001；次数 MAE：DFL 0.3998±0.0555，NB 0.2053±0.0026。",
+  "note": "完整 swin_m + 27 通道上同主干、同数据、同切分、同预算；仅次数头损失 DFL vs NB 不同；Gamma 强度头相同；test 只做最终报告；不进入 artifacts。"
 }

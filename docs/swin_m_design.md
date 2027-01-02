@@ -87,6 +87,7 @@ python -m server.release check --require-predictions
 ## 6. 版本与文件
 
 - 新产物：`artifacts/202606-v2/`（不覆盖 `202606-v1`）。
-- 新审计与结果：`results/releases/202606-v2/{metrics.json,experiments.json,split.json,data_quality.json,model_card.md,eval_report.md,ablation.md,ppt5_report.md,ppt5_count_intensity.*,transformer_benchmark.*,runs/,ppt5_runs/,transformer_runs/}`。
-- 旧 `results/` 根目录的 v1 文件与 `artifacts/202606-v1/` 保留。
+- 新审计与结果的权威版本目录：`results/releases/202606-v2/`（含 `metrics.json`、`experiments.json`、`split.json`、`data_quality.json`、模型卡/评估/消融/PPT5/Transformer/辅助头报告与 run JSON）。
+- 任务书根路径 `results/` 与 `figures/` 已对齐为 v2：`metrics.json`、`ablation.md`、`eval_report.md`、`model_card.md`、`figures/calibration/` 等均为 v2 内容；旧 v1 完整归档到 `results/releases/202606-v1/` 与 `figures/releases/202606-v1/`，`artifacts/202606-v1/` 未改。
+- `notebooks/02_predict_eval.ipynb` 已更新为读取 v2 根目录结果并执行保存输出。
 - 单位：6 月 15 日（第 14 天）仍覆盖 96 帧、演示日校验与 v1 一致。

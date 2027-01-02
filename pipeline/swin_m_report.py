@@ -424,6 +424,35 @@ def _transformer_summary(rdir: Path) -> dict[str, Any]:
     return payload
 
 
+def _write_ablation_figure(runs: list[dict[str, Any]], out_path: Path) -> None:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    variants = ["baseline", "no_moe", "focal", "weighted_bce", "tversky_bce", "dice_bce"]
+    labels = ["baseline", "no_moe", "focal", "weighted_bce", "tversky_bce", "dice_bce"]
+    means, stds = [], []
+    for v in variants:
+        rs = [r for r in runs if r["product"] == "near" and r["variant"] == v]
+        vals = [float(r["test_macro"]["csi"]) for r in rs]
+        means.append(float(np.mean(vals)) if vals else 0.0)
+        stds.append(float(np.std(vals)) if vals else 0.0)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    fig, ax = plt.subplots(figsize=(8.4, 4.2))
+    colors = ["#1f77b4"] + ["#8c8c8c"] * 5
+    bars = ax.bar(labels, means, yerr=stds, capsize=4, color=colors, edgecolor="black", linewidth=0.6)
+    ax.set_ylabel("test macro CSI (mean ± std, 2 seeds)")
+    ax.set_title("near ablation on full swin_m (202606-v2)")
+    ax.grid(axis="y", alpha=0.25)
+    ax.set_axisbelow(True)
+    for b, m in zip(bars, means):
+        ax.text(b.get_x() + b.get_width() / 2, b.get_height() + 0.004, f"{m:.4f}", ha="center", va="bottom", fontsize=8)
+    ax.set_ylim(0, max(means) + max(stds) + 0.035)
+    fig.tight_layout()
+    fig.savefig(out_path, dpi=140)
+    plt.close(fig)
+
+
 def generate_v2_reports(release_version: str = RELEASE_VERSION) -> dict[str, Any]:
     rdir = T.release_results_dir(release_version)
     rdir.mkdir(parents=True, exist_ok=True)
@@ -447,6 +476,7 @@ def generate_v2_reports(release_version: str = RELEASE_VERSION) -> dict[str, Any
     for p in C.PRODUCT_ORDER:
         run = next(r for r in runs if r["run_id"] == official[p]["run_id"])
         m3._write_reliability_figure(p, run["metrics"], fig_dir / f"reliability_{p}.png")
+    _write_ablation_figure(runs, C.FIGURES_DIR / "releases" / release_version / "ablation" / "near_ablation_summary.png")
     _eval_and_ablation(rdir, runs, official)
     dfl_meta = read_json(T.aux_cache_paths()["dfl"]) if T.aux_cache_paths()["dfl"].exists() else {}
     aux = _aux_summary(rdir, dfl_meta)

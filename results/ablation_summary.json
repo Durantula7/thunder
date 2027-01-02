@@ -1,0 +1,74 @@
+{
+  "near/baseline": {
+    "n": 2,
+    "csi_mean": 0.222259,
+    "csi_std": 0.011148,
+    "brier_mean": 0.023198,
+    "brier_std": 0.00011,
+    "ece_mean": 0.012213,
+    "ece_std": 0.000515
+  },
+  "near/no_moe": {
+    "n": 2,
+    "csi_mean": 0.208969,
+    "csi_std": 0.002519,
+    "brier_mean": 0.023516,
+    "brier_std": 2e-05,
+    "ece_mean": 0.012587,
+    "ece_std": 1.4e-05
+  },
+  "near/focal": {
+    "n": 2,
+    "csi_mean": 0.205427,
+    "csi_std": 0.004204,
+    "brier_mean": 0.023741,
+    "brier_std": 0.000277,
+    "ece_mean": 0.012368,
+    "ece_std": 8.5e-05
+  },
+  "near/weighted_bce": {
+    "n": 2,
+    "csi_mean": 0.216975,
+    "csi_std": 0.009329,
+    "brier_mean": 0.022863,
+    "brier_std": 0.000114,
+    "ece_mean": 0.011033,
+    "ece_std": 0.000236
+  },
+  "near/tversky_bce": {
+    "n": 2,
+    "csi_mean": 0.225519,
+    "csi_std": 0.004902,
+    "brier_mean": 0.023772,
+    "brier_std": 0.000146,
+    "ece_mean": 0.012962,
+    "ece_std": 0.000181
+  },
+  "near/dice_bce": {
+    "n": 2,
+    "csi_mean": 0.229934,
+    "csi_std": 0.009805,
+    "brier_mean": 0.023975,
+    "brier_std": 0.000444,
+    "ece_mean": 0.013931,
+    "ece_std": 0.001175
+  },
+  "h1x24/baseline": {
+    "n": 2,
+    "csi_mean": 0.051473,
+    "csi_std": 0.001228,
+    "brier_mean": 0.020659,
+    "brier_std": 3.7e-05,
+    "ece_mean": 0.016953,
+    "ece_std": 8.2e-05
+  },
+  "h3x8/baseline": {
+    "n": 2,
+    "csi_mean": 0.129634,
+    "csi_std": 0.013372,
+    "brier_mean": 0.043289,
+    "brier_std": 0.000295,
+    "ece_mean": 0.034188,
+    "ece_std": 9e-06
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "schema": "ppt5-count-intensity-v1",
+  "generated_at": "2026-12-31T10:59:41+08:00",
+  "ok": true,
+  "meta": {
+    "fit_split": "train",
+    "train_frames": 1911,
+    "train_cells_heads": 17638530,
+    "max_train_count": 487,
+    "frac_n_ge_1": 0.036159,
+    "frac_n_ge_2": 0.018444,
+    "dfl_empty_bins": 0,
+    "count_weight": 0.2,
+    "gamma_weight": 0.05,
+    "gamma_aux_weight": 0.02,
+    "moe_aux_weight": 0.01,
+    "max_edge": 400.0,
+    "clipped_fraction": 2.77800927855099e-06
+  },
+  "runs": [
+    {
+      "variant": "dfl_gamma",
+      "n": 2,
+      "seeds": [
+        2026,
+        42
+      ],
+      "test_count_nll_mean": 0.1397,
+      "test_count_nll_std": 0.0003,
+      "test_count_mae_mean": 0.6701,
+      "test_count_mae_std": 0.0673,
+      "test_gamma_nll_mean": 17.7571,
+      "test_gamma_nll_std": 0.1323,
+      "test_intensity_mae_mean": 3.747,
+      "test_intensity_mae_std": 0.0627,
+      "val_count_nll_mean": 0.0492,
+      "params": [
+        425724,
+        425724
+      ],
+      "train_seconds_mean": 68.29
+    },
+    {
+      "variant": "nb_gamma",
+      "n": 2,
+      "seeds": [
+        2026,
+        42
+      ],
+      "test_count_nll_mean": 0.1482,
+      "test_count_nll_std": 0.0001,
+      "test_count_mae_mean": 0.2685,
+      "test_count_mae_std": 0.0608,
+      "test_gamma_nll_mean": 17.8677,
+      "test_gamma_nll_std": 0.0429,
+      "test_intensity_mae_mean": 3.6933,
+      "test_intensity_mae_std": 0.0069,
+      "val_count_nll_mean": 0.0501,
+      "params": [
+        424174,
+        424174
+      ],
+      "train_seconds_mean": 99.98
+    }
+  ],
+  "raw_run_ids": [
+    "near__dfl_gamma__seed2026",
+    "near__dfl_gamma__seed42",
+    "near__nb_gamma__seed2026",
+    "near__nb_gamma__seed42"
+  ],
+  "conclusion": "test 次数 NLL：DFL 0.1397±0.0003，NB 0.1482±0.0001；次数 MAE：DFL 0.6701±0.0673，NB 0.2685±0.0608。",
+  "note": "同主干、同数据、同切分、同预算；仅次数头损失不同（DFL vs NB）；Gamma 强度头与目标相同。test 只做最终报告。"
+}
